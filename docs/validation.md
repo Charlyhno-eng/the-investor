@@ -52,7 +52,7 @@ Le portefeuille final affiche tous les actifs sélectionnés, y compris ceux à 
 
 ## Titres entiers et stabilité de l’interface
 
-La case **Titres entiers uniquement (actions et ETF)** active `whole_shares` (désactivé par défaut, sauf pour S&P 500 · Régression). Chaque achat et vente sur ces catégories utilise une quantité entière. Les quantités cibles sont arrondies à l’entier inférieur après calcul des frais ; les frais sont ensuite recalculés sur les montants réellement échangés et le reliquat demeure en liquidités. Pour les stratégies de volatilité et corrélation minimales et de parité de risque, le reliquat est investi dans des titres entiers abordables parmi les poids cibles strictement positifs, à chaque révision trimestrielle. Les budgets suivent ces poids, puis la ligne la plus en dessous de sa cible est privilégiée pour une unité supplémentaire. Les frais sont inclus dans le budget ; aucun crédit n’est utilisé. L’arrondi peut modifier les poids optimaux. Les comparateurs conservent leurs règles d’arrondi sans redistribution. Les cryptos restent fractionnables. Pour le retour à la moyenne, l’arrondi s’effectue sur le budget de chaque entrée ; une action trop chère n’est pas achetée. Les dividendes sont versés en liquidités sans création de fractions. La référence S&P 500 reste théorique et fractionnable ; un ETF local choisi comme référence suit le même arrondi.
+La case **Titres entiers uniquement (actions et ETF)** active `whole_shares` (désactivé par défaut, sauf pour la stratégie native S&P 500). Chaque achat et vente sur ces catégories utilise une quantité entière. Les quantités cibles sont arrondies à l’entier inférieur après calcul des frais ; les frais sont ensuite recalculés sur les montants réellement échangés et le reliquat demeure en liquidités. Pour les stratégies de volatilité et corrélation minimales et de parité de risque, le reliquat est investi dans des titres entiers abordables parmi les poids cibles strictement positifs, à chaque révision trimestrielle. Les budgets suivent ces poids, puis la ligne la plus en dessous de sa cible est privilégiée pour une unité supplémentaire. Les frais sont inclus dans le budget ; aucun crédit n’est utilisé. L’arrondi peut modifier les poids optimaux. Les comparateurs conservent leurs règles d’arrondi sans redistribution. Les cryptos restent fractionnables. Pour le retour à la moyenne, l’arrondi s’effectue sur le budget de chaque entrée ; une action trop chère n’est pas achetée. Les dividendes sont versés en liquidités sans création de fractions. La référence S&P 500 reste théorique et fractionnable ; un ETF local choisi comme référence suit le même arrondi.
 
 Les cours d’exécution sont les `price_observations` convertis avec le même change historique que les séries ajustées. Des cours bruts manquants interrompent ce mode avec un message explicite. Le fournisseur ajuste toujours ces cours des divisions de titres : le nombre nominal de titres avant chaque division n’est pas reconstitué. Ce mode ne vérifie pas l’éligibilité fiscale au PEA.
 
@@ -113,14 +113,14 @@ filtre de vente ou seuil du retour à la moyenne n’est modifié pour économis
 des frais sans étude préalable. Les frais et rotations seuls ne suffisent pas
 à conclure : vérifier aussi CAGR, drawdown et Sharpe.
 
-## S&P 500 · Régression
+## Archive de la stratégie S&P 500 · Régression
 
 Méthode expérimentale distincte du retour à la moyenne existant. Univers fixe :
 `yf-psp5.pa` (Amundi PEA S&P 500 UCITS ETF Acc, PSP5.PA) uniquement, indépendamment
 des positions personnelles. Le moteur refuse tout autre univers ; aucune
 référence CAC ou position inverse n’est chargée pour cette méthode.
 
-**Politique active depuis la dernière adoption du 15 novembre 2026 : `slow_defensive_sharpe_v6`**, 75 % du capital initial en poche lente et 25 % en défensive, sans poche passive. Chacune cible 10 % PSP5 en état défensif, 100 % sinon, uniquement à l'initialisation ou au changement d'état. Budgets indépendants, sans transfert ni rééquilibrage ; mêmes seuils, calendriers et reconstitution de l'état lent. Référence PSP5 EUR, frais par défaut 0,12 %. [Règles complètes, limites et vérification](sp500-sharpe-adoption.md). La v5 65 % régression / 35 % passif est désormais [archivée](sp500-core35-adoption.md).
+**Dernière politique avant le retrait de l’interface : `slow_defensive_sharpe_v6`**, 75 % du capital initial en poche lente et 25 % en défensive, sans poche passive. Chacune cible 10 % PSP5 en état défensif, 100 % sinon, uniquement à l'initialisation ou au changement d'état. Budgets indépendants, sans transfert ni rééquilibrage ; mêmes seuils, calendriers et reconstitution de l'état lent. Référence PSP5 EUR, frais par défaut 0,12 %. [Règles complètes, limites et vérification](sp500-sharpe-adoption.md). La v5 65 % régression / 35 % passif est désormais [archivée](sp500-core35-adoption.md).
 
 **Archive ESE/v4 :** les règles et résultats ci-dessous décrivent la version antérieure avant remplacement de l’instrument puis ajout de la poche passive. La combinaison historique `slow_defensive_warm_state_v4` conserve les signaux de la
 v3 et reconstitue l’état initial de sa poche lente avec les décisions historiques,
@@ -251,27 +251,14 @@ implicite dans l’interface. Voir [l’étude comparative](risk-allocations-rev
 
 ### Accès à la stratégie native S&P 500
 
-« S&P 500 · Régression » figure directement dans la liste des stratégies, avec
-un encadré de couleur distincte, sans badge ni mention « Incluse dans l’application ».
-Son écran utilise un seul titre, avec description et formulaire alignés. Elle est toujours
-disponible, même sans stratégie personnelle, et ne peut être supprimée ni
-modifiée via le composeur. Elle utilise exclusivement ESE.PA depuis la bibliothèque,
-indépendamment de la watchlist et des univers des stratégies personnelles.
-Les autres stratégies conservent leurs quatre onglets de validation, avec des
-icônes distinctes ; aucun onglet S&P 500 n’y est ajouté. Ce déplacement ne change
-ni la politique active ni les paramètres et périodes de simulation.
-
-## Scénarios fictifs de la stratégie native S&P 500
-
-L’entrée S&P500 · Régression possède aussi un onglet **Simulation aléatoire**,
-exclusif à cette stratégie. La validation historique et les paramètres v4 restent
-inchangés. L’onglet compare le Buy & Hold et la stratégie sur un même parcours
-synthétique issu des rendements ESE EUR rééchantillonnés par blocs, avec un léger
-bruit indépendant. Les régressions sont initialisées avec l’historique réel,
-le moteur `validation_data` applique ses règles usuelles aux deux portefeuilles.
-Le tableau d’indicateurs est partagé avec la validation historique.
-Voir [le protocole et ses limites](sp500-simulation.md).
-
+« S&P 500 · Filtre de baisses + cinq modèles » figure directement dans la
+liste des stratégies, avec un encadré de couleur. Elle utilise exclusivement
+PSP5.PA et reste accessible même sans stratégie personnelle. Chaque séance,
+le filtre de baisses sur 32 séances et les cinq modèles calculent une cible
+d’exposition. Après l’ordre initial, un écart d’au moins cinq points déclenche
+un ordre à la clôture suivante. L’onglet **Simulation aléatoire** compare cette
+même politique à PSP5 passif sur un ou plusieurs parcours communs.
+[Simulation et archive de la régression](sp500-simulation.md).
 
 ## Référence Amundi et frais S&P — mise à jour du 14 novembre 2026
 

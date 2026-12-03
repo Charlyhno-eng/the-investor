@@ -4,17 +4,14 @@ import { post, postStream } from "../../lib/api";
 import { ValidationMetrics, type Ready } from "./ValidationPanel";
 
 import { Sp500BatchTable, type BatchResult } from "./Sp500BatchTable";
+import { downsideStrategy } from "./useStrategies";
 
-const regressionCurves = [
+const curves = [
   { key: "benchmark", title: "S&P 500 · Buy & Hold", color: "#739de8" },
-  { key: "strategy", title: "S&P 500 · Régression", color: "#d5aa73" },
-] as const;
-
-const downsideCurves = [
-  regressionCurves[0],
   {
-    ...regressionCurves[1],
-    title: "S&P 500 · Filtre de baisses + cinq modèles",
+    key: "strategy",
+    title: downsideStrategy.name,
+    color: "#d5aa73",
   },
 ] as const;
 
@@ -34,12 +31,11 @@ type Result =
     }
   | { status: "insufficient"; message: string };
 
-export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
-  const curves = downside ? downsideCurves : regressionCurves;
+export function Sp500Simulation() {
   const [years, setYears] = useState("5");
   const [capital, setCapital] = useState("10000");
   const [fee, setFee] = useState("0.12");
-  const [mode, setMode] = useState(downside ? "batch" : "single");
+  const [mode, setMode] = useState("batch");
   const [count, setCount] = useState("1000");
   const [batch, setBatch] = useState<BatchResult | null>(null);
   const [wholeShares, setWholeShares] = useState(true);
@@ -63,7 +59,7 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
             })),
           }))
         : [],
-    [ready, curves],
+    [ready],
   );
   async function generate() {
     controller.current?.abort();
@@ -73,19 +69,19 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
     setResult(null);
     setBatch(null);
     setError("");
+    const inputs = {
+      years: Number(years),
+      initial_capital: Number(capital),
+      strategy: "downside",
+      fee_rate: Number(fee) / 100,
+      whole_shares: wholeShares,
+    };
     try {
       if (mode === "batch") {
         let finished = false;
         await postStream<BatchResult | { status: "error"; message: string }>(
           "/portfolio/sp500-simulation/batch",
-          {
-            years: Number(years),
-            initial_capital: Number(capital),
-            ...(downside ? { strategy: "downside" } : {}),
-            fee_rate: Number(fee) / 100,
-            whole_shares: wholeShares,
-            count: Number(count),
-          },
+          { ...inputs, count: Number(count) },
           request.signal,
           (value) => {
             if (request.signal.aborted) return;
@@ -100,13 +96,7 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
       }
       const next = await post<Result>(
         "/portfolio/sp500-simulation",
-        {
-          years: Number(years),
-          initial_capital: Number(capital),
-          ...(downside ? { strategy: "downside" } : {}),
-          fee_rate: Number(fee) / 100,
-          whole_shares: wholeShares,
-        },
+        inputs,
         request.signal,
       );
       if (!request.signal.aborted) setResult(next);
@@ -135,7 +125,7 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
           <p>
             Des parcours fictifs tirés de séquences historiques du S&P 500 PEA
             en euros, avec une légère variation aléatoire. La stratégie actuelle
-            et le Buy & Hold suivent exactement le même marché.
+            et le Buy &amp; Hold suivent exactement le même marché.
           </p>
         </div>
       </div>
@@ -257,9 +247,7 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
         <Sp500BatchTable
           result={batch}
           running={loading}
-          strategyName={
-            downside ? "Filtre de baisses + cinq modèles" : "Régression"
-          }
+          strategyName="Filtre de baisses + cinq modèles"
         />
       )}
       {loading && !batch && (
@@ -293,7 +281,7 @@ export function Sp500Simulation({ downside = false }: { downside?: boolean }) {
           </div>
           <HistoryChart
             lines={lines}
-            accessibleLabel="Simulation aléatoire : Buy & Hold et stratégie S&P 500, deux courbes nettes de frais en base 100"
+            accessibleLabel={`Simulation aléatoire : ${curves[0].title} et ${curves[1].title}, deux courbes nettes de frais en base 100`}
           />
           <ValidationMetrics
             ready={ready.comparison}

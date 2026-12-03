@@ -1,8 +1,16 @@
-# Simulation aléatoire de S&P 500 · Régression
+# Simulation aléatoire S&P 500
 
-La stratégie active est **`slow_defensive_sharpe_v6`**, dernière adoption du 15 novembre : **75 % du capital initial en poche lente, 25 % en défensive, sans poche passive**. Chaque poche cible 10 % en état défensif et 100 % sinon, uniquement à l'initialisation/changement d'état. Budgets indépendants sans transfert ni rééquilibrage ; poids dérivants. Seuils, états initiaux et cadences conservés. Voir [l’adoption Sharpe et sa vérification](sp500-sharpe-adoption.md). Les rapports v5 restent archivés.
+Depuis le 3 décembre 2026, l’onglet **Simulation aléatoire** est accessible dans
+**S&P 500 · Filtre de baisses + cinq modèles**, à côté de la validation historique.
+Le mode **Plusieurs parcours** est sélectionné au départ, avec 1 000 parcours.
+Les deux modes utilisent la même règle à 32 séances et la bande de cinq points,
+avec PSP5 passif comme référence. La règle est décrite dans
+[le rapport d’adoption du filtre et des cinq modèles](pea-sharpe-recherche-elargie.md).
 
-Un onglet **Simulation aléatoire** apparaît uniquement dans l’entrée native S&P500 · Régression, à côté de **Validation historique**, sélectionnée par défaut. Aucune modification des onglets des stratégies personnelles ni de la simulation générale. Les deux vues gardent leurs réglages et résultats pendant les changements d’onglet.
+## Archive de la simulation S&P 500 · Régression
+
+La v6 et ses vérificateurs sont conservés pour reproduire les résultats
+historiques ci-dessous. [Adoption et vérification v6](sp500-sharpe-adoption.md).
 
 ## Utilisation
 

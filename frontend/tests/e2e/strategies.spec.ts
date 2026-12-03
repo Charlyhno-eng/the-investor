@@ -24,7 +24,7 @@ test("independent strategies persist, switch, remove assets and delete", async (
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
   await expect(
     page.getByRole("heading", {
-      name: "S&P 500 · Régression",
+      name: "S&P 500 · Filtre de baisses + cinq modèles",
       exact: true,
       level: 1,
     }),
@@ -131,13 +131,13 @@ test("independent strategies persist, switch, remove assets and delete", async (
     .click();
   await expect(
     page.getByRole("heading", {
-      name: "S&P 500 · Régression",
+      name: "S&P 500 · Filtre de baisses + cinq modèles",
       exact: true,
       level: 1,
     }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.locator(".strategy-list button")).toHaveCount(2);
+  await expect(page.locator(".strategy-list button")).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Supprimer la stratégie", exact: true }),
   ).toHaveCount(0);
@@ -299,6 +299,12 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
       "investor-strategies",
       JSON.stringify([
         {
+          id: "builtin-cola-pair",
+          name: "Coca-Cola / PepsiCo · Arbitrage de paire",
+          quantities: {},
+          lockedAssetIds: [],
+        },
+        {
           id: "personal",
           name: "Stratégie 1",
           quantities: {},
@@ -309,26 +315,41 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
   );
   await page.goto("/markets/strategy");
   const tabs = page.getByRole("tablist", { name: "Vues du Portfolio" });
-  await expect(
-    tabs.getByRole("tab", { name: "S&P 500 · Régression", exact: true }),
-  ).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: /^S&P 500/ })).toHaveCount(0);
   const icons = await tabs
     .locator("button svg")
     .evaluateAll((elements) => elements.map((element) => element.innerHTML));
   expect(new Set(icons).size).toBe(icons.length);
+  await expect(
+    page
+      .locator(".strategy-list")
+      .getByRole("button", { name: /S&P 500 · Régression/ }),
+  ).toHaveCount(0);
+  await expect(page.locator(".strategy-list .strategy-built-in")).toHaveCount(
+    1,
+  );
+  await expect(
+    page.locator(".strategy-list").getByRole("button", { name: /Coca-Cola/ }),
+  ).toHaveCount(0);
   const builtIn = page
     .locator(".strategy-list .strategy-built-in")
-    .filter({ hasText: "Régression" });
+    .filter({ hasText: "Filtre de baisses + cinq modèles" });
   await expect(
     page.getByText("Incluse dans l’application", { exact: true }),
   ).toHaveCount(0);
   await builtIn.click();
   await expect(builtIn).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByRole("heading", { name: "S&P 500 · Régression", level: 1 }),
+    page.getByRole("heading", {
+      name: "S&P 500 · Filtre de baisses + cinq modèles",
+      level: 1,
+    }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "S&P 500 · Régression", exact: true }),
+    page.getByRole("heading", {
+      name: "S&P 500 · Filtre de baisses + cinq modèles",
+      exact: true,
+    }),
   ).toHaveCount(1);
   await expect(
     page.getByText("Incluse dans l’application", { exact: true }),
@@ -354,7 +375,7 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
   ).toHaveCount(0);
   await page.reload();
   await expect(builtIn).toBeVisible();
-  await expect(page.locator(".strategy-list button")).toHaveCount(3);
+  await expect(page.locator(".strategy-list button")).toHaveCount(2);
   await page
     .locator(".strategy-list")
     .getByRole("button", { name: /Stratégie 1/ })

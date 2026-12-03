@@ -719,7 +719,7 @@ test("catalogue polling preserves validation settings, requests and results", as
   expect(navigations).toBe(0);
 });
 
-test("ETF switch fixes its universe and hides discarded controls", async ({
+test("PSP5 agreement fixes its universe and hides discarded controls", async ({
   page,
 }) => {
   await setup(page);
@@ -741,7 +741,7 @@ test("ETF switch fixes its universe and hides discarded controls", async ({
         benchmark_name: "S&P 500 PEA · PSP5",
         transactions: model().transactions.map((t, i) =>
           i === 0
-            ? { ...t, sleeve: "defensive", reason: "etf_defensive_sp500" }
+            ? { ...t, sleeve: "downside", reason: "agreement_rebalance" }
             : t,
         ),
       },
@@ -750,7 +750,9 @@ test("ETF switch fixes its universe and hides discarded controls", async ({
   await page.goto("/markets/strategy");
   await page
     .locator(".strategy-list")
-    .getByRole("button", { name: /S&P 500 · Régression/ })
+    .getByRole("button", {
+      name: /S&P 500 · Filtre de baisses \+ cinq modèles/,
+    })
     .click();
   await expect(page.getByRole("tab", { name: /CVaR/ })).toHaveCount(0);
   await expect(
@@ -764,7 +766,7 @@ test("ETF switch fixes its universe and hides discarded controls", async ({
     page.getByRole("combobox", { name: "Tolérance de révision" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Lancer la validation" }).click();
-  await expect.poll(() => requests[0]?.mode).toBe("etf_switch");
+  await expect.poll(() => requests[0]?.mode).toBe("psp5_downside");
   const legend = page.getByRole("group", { name: "Légende des courbes" });
   await expect(legend.locator("span")).toHaveText([
     "S&P 500 PEA · PSP5",
@@ -774,19 +776,17 @@ test("ETF switch fixes its universe and hides discarded controls", async ({
     name: "Validation historique",
     exact: true,
   });
-  await expect(panel.getByText("Poche défensive · cible 10 %")).toBeVisible();
+  await expect(
+    panel.getByText(
+      "Ajustement à la cible des cinq modèles et du filtre de baisses",
+    ),
+  ).toBeVisible();
   await expect(panel).not.toContainText("Achat-conservation");
   await expect(panel).not.toContainText("Équipondération trimestrielle");
   expect(requests[0].asset_ids).toEqual(["yf-psp5.pa"]);
   expect(requests[0].benchmark_asset_id).toBe("yf-psp5.pa");
-  await expect(panel).toContainText(
-    "75 % lente 60 mois, 25 % défensive 18 mois",
-  );
-  await expect(panel).toContainText("exposition 10 à 100 %");
-  await expect(panel).toContainText("Sans poche passive");
-  await expect(panel).toContainText(
-    "État lent initial reconstitué avec les seuls signaux antérieurs au test.",
-  );
+  await expect(panel).toContainText("filtre de baisses sur 32 séances");
+  await expect(panel).toContainText("écart d’au moins 5 points");
   const introduction = panel.locator(".portfolio-section-heading p");
   const layout = await introduction.evaluate((element) => ({
     width: element.getBoundingClientRect().width,
@@ -822,20 +822,9 @@ test("ETF switch fixes its universe and hides discarded controls", async ({
   expect(requests[1].years).toBe(10);
   expect(requests[1]).not.toHaveProperty("start_date");
 
-  await page
-    .getByRole("button", {
-      name: /S&P 500 · Filtre de baisses \+ cinq modèles/,
-    })
-    .click();
   await expect(
     page.getByText("Comparaison sur plusieurs périodes"),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Lancer la validation" }).click();
-  await expect.poll(() => requests[2]?.mode).toBe("psp5_downside");
-  await expect(legend.locator("span")).toHaveText([
-    "S&P 500 PEA · PSP5",
-    "Méthode testée",
-  ]);
   await expect(
     panel.getByRole("table", { name: "Résultats hors échantillon" }),
   ).toBeVisible();

@@ -7,16 +7,15 @@ type Strategy = {
   quantities: Quantities;
   lockedAssetIds: string[];
 };
-export const sp500Strategy: Strategy = {
-  id: "builtin-sp500-regression",
-  name: "S&P 500 · Régression",
-  quantities: {},
-  lockedAssetIds: [],
-};
+const retiredStrategyIds = new Set([
+  "builtin-sp500-regression",
+  "builtin-cola-pair",
+]);
 export const downsideStrategy: Strategy = {
-  ...sp500Strategy,
   id: "builtin-psp5-downside",
   name: "S&P 500 · Filtre de baisses + cinq modèles",
+  quantities: {},
+  lockedAssetIds: [],
 };
 const storageKey = "investor-strategies";
 function readStrategies(): Strategy[] {
@@ -27,7 +26,7 @@ function readStrategies(): Strategy[] {
       if (
         !item ||
         typeof item.id !== "string" ||
-        item.id === sp500Strategy.id ||
+        retiredStrategyIds.has(item.id) ||
         item.id === downsideStrategy.id ||
         typeof item.name !== "string" ||
         !item.quantities ||
@@ -69,11 +68,9 @@ export function useStrategies() {
   const selected =
     selectedId === downsideStrategy.id
       ? downsideStrategy
-      : selectedId === sp500Strategy.id
-        ? sp500Strategy
-        : (strategies.find((s) => s.id === selectedId) ??
-          strategies[0] ??
-          sp500Strategy);
+      : (strategies.find((s) => s.id === selectedId) ??
+        strategies[0] ??
+        downsideStrategy);
   function save(next: Strategy[]) {
     setStrategies(next);
     try {
@@ -86,8 +83,7 @@ export function useStrategies() {
     }
   }
   function update(strategy: Strategy) {
-    if (strategy.id === sp500Strategy.id || strategy.id === downsideStrategy.id)
-      return;
+    if (strategy.id === downsideStrategy.id) return;
     save(strategies.map((s) => (s.id === strategy.id ? strategy : s)));
   }
   function create(name: string) {
@@ -109,7 +105,7 @@ export function useStrategies() {
     create,
     update,
     remove: (id: string) => {
-      if (id !== sp500Strategy.id && id !== downsideStrategy.id)
+      if (id !== downsideStrategy.id)
         save(strategies.filter((s) => s.id !== id));
     },
   };

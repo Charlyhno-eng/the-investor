@@ -4,13 +4,7 @@ import type { Asset } from "../../lib/types";
 import { Sp500Simulation } from "./Sp500Simulation";
 import { ValidationPanel } from "./ValidationPanel";
 
-export function Sp500Workspace({
-  assets,
-  downside = false,
-}: {
-  assets: Asset[];
-  downside?: boolean;
-}) {
+export function Sp500Workspace({ assets }: { assets: Asset[] }) {
   const [tab, setTab] = useState("history");
   const sp500 = assets.filter((a) => a.id === "yf-psp5.pa");
   const revision = JSON.stringify(
@@ -58,7 +52,7 @@ export function Sp500Workspace({
       >
         <ValidationPanel
           prominentHeading
-          mode={downside ? "psp5_downside" : "etf_switch"}
+          mode="psp5_downside"
           holdings={JSON.stringify(
             sp500.map((a) => ({ asset_id: a.id, quantity: 1 })),
           )}
@@ -71,7 +65,7 @@ export function Sp500Workspace({
         aria-labelledby="sp500-tab-random"
         hidden={tab !== "random"}
       >
-        <Sp500Simulation downside={downside} />
+        <Sp500Simulation />
       </div>
     </section>
   );

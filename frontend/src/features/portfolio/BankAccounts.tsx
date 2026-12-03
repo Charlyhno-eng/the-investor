@@ -12,6 +12,9 @@ export function BankAccounts({
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [balance, setBalance] = useState("");
+  const sortedAccounts = [...accounts].sort((a, b) =>
+    a.name.localeCompare(b.name, "fr", { sensitivity: "base" }),
+  );
   function reset() {
     setEditing(null);
     setName("");
@@ -85,7 +88,7 @@ export function BankAccounts({
         </p>
       ) : (
         <ul className="bank-account-list">
-          {accounts.map((account) => (
+          {sortedAccounts.map((account) => (
             <li key={account.id}>
               <span>{account.name}</span>
               <strong>{money(account.balance)}</strong>

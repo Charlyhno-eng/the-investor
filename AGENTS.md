@@ -1,12 +1,29 @@
 # The Investor — repères pour les prochaines sessions
 
+## Retrait de Coca-Cola / PepsiCo · 3 décembre 2026
+
+À la demande de l’utilisateur, l’entrée native et les branches de validation
+et simulation KO/PEP sont supprimées. Les mesures historiques restent dans
+`docs/cola-pair.md` et l’audit dans `docs/cola-pair-claims-audit.md`. Le script
+`scripts/study_cola_pair_claims.py` reproduit le témoin sur copie privée,
+indépendamment du moteur de l’application.
+
+## Retrait de la régression native · 3 décembre 2026
+
+À la demande de l’utilisateur, seule « S&P 500 · Filtre de baisses + cinq modèles »
+figure dans les stratégies natives S&P 500. Régression v6 et anciens appels
+API conservés pour compatibilité et archives. Affinage testé sur 74 variantes,
+1 600 parcours réservés et 36 fenêtres historiques mobiles. Aucun réglage
+admissible. Production PSP5 inchangée. Rapport `docs/pea-agreement-refinements.md`
+et script `scripts/study_pea_agreement_refinements.py` sur copie privée.
+
 ## Adoption du 19 novembre 2026 · Filtre de baisses + cinq modèles
 
-La seconde entrée native PSP5 utilise la combinaison d’accord de la recherche,
+L’entrée native PSP5 utilise la combinaison d’accord de la recherche,
 filtre 32 séances, cinq modèles et bande de cinq points, à la place de la règle
 21 séances. Les identifiants existants `psp5_downside` / `downside` désignent
 cette combinaison dans la validation et les deux modes de simulation.
-La stratégie distincte S&P 500 · Régression conserve sa politique v6.
+La régression v6 constitue le témoin historique distinct.
 Source des cibles : `portfolio/psp5_agreement.py`. Contrôle contre les résultats
 archivés : `scripts/verify_pea_agreement.py` sur copie privée.
 
@@ -214,7 +231,7 @@ Ne pas réintroduire les stratégies rejetées à l’identique. Une nouvelle te
 
 ## Conventions à préserver
 
-- Onglets de validation des stratégies personnelles : volatilité minimale, retour à la moyenne, corrélation minimale et parité de risque. S&P 500 · Régression est une entrée native distincte dans la liste des stratégies, distinguée uniquement par un encadré de couleur (pas de badge « Incluse dans l’application »), non modifiable et non supprimable ; ne pas la réintroduire comme onglet des stratégies personnelles. Documentation du moteur : `docs/validation.md`.
+- Onglets de validation des stratégies personnelles : volatilité minimale, retour à la moyenne, corrélation minimale et parité de risque. S&P 500 · Filtre de baisses + cinq modèles est la seule entrée native S&P 500 dans la liste des stratégies, distinguée par un encadré de couleur, non modifiable et non supprimable. La régression v6 a été retirée de l’interface. Documentation du moteur : `docs/validation.md`.
 - Signaux calculés avec les seules informations disponibles, exécution ultérieure, frais explicites, historique propre de chaque actif. Ne pas modifier la base utilisateur pour les expériences : utiliser une copie.
 - Retour à la moyenne : actions et cryptos ; autres actifs conservés passivement. Entrée plafonnée à 25 % du portefeuille, minimum utile pour éviter les achats de reliquats ; financement par une seule ligne au plus, choisie selon l’écart-type le plus élevé admissible. Respecter les règles exactes du moteur, les frais et les titres entiers pour actions/ETF uniquement.
 - Ne pas remplacer les réglages actuels par les anciens seuils 1,4/1,5 ou plafonds 20/30/33 % évoqués dans l’historique de conversation.

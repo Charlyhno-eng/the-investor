@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
 import { post } from "../../lib/api";
 import { date, number, percent } from "../../lib/format";
+import { downsideStrategy } from "./useStrategies";
 
 const series = [
   { key: "benchmark", title: "Référence", color: "#739de8" },
@@ -436,23 +437,6 @@ function ValidationLedger({ ready }: { ready: Ready }) {
                         {t.side === "buy"
                           ? "Achat"
                           : `Vente${t.profit_return != null ? ` (${percent(t.profit_return, true)})` : ""}`}
-                        {(t.reason === "etf_passive_sp500" ||
-                          t.reason === "etf_rebound_sp500" ||
-                          t.reason === "etf_defensive_sp500" ||
-                          t.reason === "etf_slow_entry_sp500" ||
-                          t.reason === "etf_slow_defensive_sp500") && (
-                          <small className="validation-trade-reason">
-                            {t.reason === "etf_passive_sp500"
-                              ? "Poche passive · achat-conservation"
-                              : t.reason === "etf_rebound_sp500"
-                                ? "Poche défensive · rebond · cible 100 %"
-                                : t.reason === "etf_defensive_sp500"
-                                  ? "Poche défensive · cible 10 %"
-                                  : t.reason === "etf_slow_entry_sp500"
-                                    ? "Poche lente · entrée · cible 100 %"
-                                    : "Poche lente · cible 10 %"}
-                          </small>
-                        )}
                         {t.reason === "agreement_rebalance" && (
                           <small className="validation-trade-reason">
                             Ajustement à la cible des cinq modèles et du filtre
@@ -516,7 +500,6 @@ type ValidationMode =
   | "mean_reversion"
   | "correlation"
   | "risk_parity"
-  | "etf_switch"
   | "psp5_downside";
 
 export function ValidationPanel({
@@ -553,7 +536,7 @@ function ValidationForm({
   dataRevision: string;
   prominentHeading?: boolean;
 }) {
-  const sp500 = mode === "etf_switch" || mode === "psp5_downside";
+  const sp500 = mode === "psp5_downside";
   const [years, setYears] = useState(5);
   const [fee, setFee] = useState(sp500 ? "0.12" : "0.5");
   const [capital, setCapital] = useState("10000");
@@ -595,8 +578,7 @@ function ValidationForm({
     mean_reversion: "Retour à la moyenne",
     correlation: "Corrélation minimale",
     risk_parity: "Parité de risque",
-    psp5_downside: "S&P 500 · Filtre de baisses + cinq modèles",
-    etf_switch: "S&P 500 · Régression",
+    psp5_downside: downsideStrategy.name,
   }[mode];
   function invalidate() {
     setJob(null);
@@ -671,11 +653,9 @@ function ValidationForm({
         <div>
           {prominentHeading ? <h1>{title}</h1> : <h2>{title}</h2>}
           <p>
-            {mode === "psp5_downside"
+            {sp500
               ? "Chaque séance, cinq modèles et un filtre de baisses sur 32 séances déterminent la part de PSP5 à détenir. Après l’achat initial, un écart d’au moins 5 points avec la cible déclenche un ordre à la clôture suivante."
-              : sp500
-                ? "Régression PSP5 : 75 % lente 60 mois, 25 % défensive 18 mois, exposition 10 à 100 %. Sans poche passive, transfert ni rééquilibrage entre poches. État lent initial reconstitué avec les seuls signaux antérieurs au test."
-                : "Trois années glissantes pour calculer les décisions. Rééquilibrage trimestriel pour les allocations optimisées ; seuils vérifiés chaque séance pour le retour à la moyenne."}
+              : "Trois années glissantes pour calculer les décisions. Rééquilibrage trimestriel pour les allocations optimisées ; seuils vérifiés chaque séance pour le retour à la moyenne."}
           </p>
         </div>
       </div>

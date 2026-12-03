@@ -35,11 +35,11 @@ const metrics = [
 export function Sp500BatchTable({
   result,
   running,
-  strategyName = "Régression",
+  strategyName,
 }: {
   result: BatchResult;
   running: boolean;
-  strategyName?: string;
+  strategyName: string;
 }) {
   return (
     <>

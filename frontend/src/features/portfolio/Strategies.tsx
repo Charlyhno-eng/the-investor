@@ -2,12 +2,8 @@ import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { Asset } from "../../lib/types";
 import { PortfolioPanel } from "./PortfolioPanel";
-import {
-  downsideStrategy,
-  sp500Strategy,
-  type StrategyStore as Store,
-} from "./useStrategies";
 import { Sp500Workspace } from "./Sp500Workspace";
+import { downsideStrategy, type StrategyStore as Store } from "./useStrategies";
 
 export function StrategyLibrary({ store }: { store: Store }) {
   const [name, setName] = useState("");
@@ -39,31 +35,23 @@ export function StrategyLibrary({ store }: { store: Store }) {
         </button>
       </form>
       <div className="strategy-list">
-        {[...store.strategies, sp500Strategy, downsideStrategy].map(
-          (strategy) => (
+        {[...store.strategies, downsideStrategy].map((strategy) => {
+          const builtIn = strategy.id === downsideStrategy.id;
+          return (
             <button
               key={strategy.id}
               className={[
-                store.selected?.id === strategy.id ? "selected" : "",
-                strategy.id === sp500Strategy.id ||
-                strategy.id === downsideStrategy.id
-                  ? "strategy-built-in"
-                  : "",
+                store.selected.id === strategy.id ? "selected" : "",
+                builtIn ? "strategy-built-in" : "",
               ].join(" ")}
-              aria-pressed={store.selected?.id === strategy.id}
+              aria-pressed={store.selected.id === strategy.id}
               onClick={() => store.select(strategy.id)}
             >
               <span className="strategy-list-title">
-                <Icon
-                  name={
-                    strategy.id === sp500Strategy.id ? "regression" : "layers"
-                  }
-                  size={17}
-                />
+                <Icon name="layers" size={17} />
                 {strategy.name}
               </span>
-              {strategy.id === sp500Strategy.id ||
-              strategy.id === downsideStrategy.id ? (
+              {builtIn ? (
                 <small>S&P 500 PEA · PSP5</small>
               ) : (
                 <small>
@@ -74,8 +62,8 @@ export function StrategyLibrary({ store }: { store: Store }) {
                 </small>
               )}
             </button>
-          ),
-        )}
+          );
+        })}
       </div>
     </aside>
   );
@@ -103,13 +91,14 @@ export function StrategyWorkspace({
   const [assetId, setAssetId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const strategy = store.selected;
+  const builtIn = strategy.id === downsideStrategy.id;
   const categoryOrder = (asset: Asset) =>
     asset.category === "stock" ? 0 : asset.category === "crypto" ? 1 : 2;
   const available = assets
     .filter(
       (asset) =>
         eligibleAssetIds.includes(asset.id) &&
-        (!strategy || !(asset.id in strategy.quantities)),
+        !(asset.id in strategy.quantities),
     )
     .sort(
       (a, b) =>
@@ -123,13 +112,8 @@ export function StrategyWorkspace({
           {store.error}
         </p>
       )}
-      {strategy.id === downsideStrategy.id ||
-      strategy.id === sp500Strategy.id ? (
-        <Sp500Workspace
-          key={strategy.id}
-          assets={assets}
-          downside={strategy.id === downsideStrategy.id}
-        />
+      {builtIn ? (
+        <Sp500Workspace key={strategy.id} assets={assets} />
       ) : (
         <>
           <PortfolioPanel

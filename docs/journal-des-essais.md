@@ -2,19 +2,24 @@
 
 **Mise à jour instrument/frais :** à la demande de l’utilisateur, l’application
 utilise désormais Amundi PEA S&P500 UCITS ETF Acc (PSP5.PA, FR0011871128),
-avec 0,12 % de frais par transaction pour la stratégie S&P. La combinaison active
-depuis la dernière adoption du 15 novembre est la régression75/25 avec
-plancher10%, sans poche passive (`slow_defensive_sharpe_v6`). La v5 65%v4/35%passif
-est archivée. Tous les résultats
-ESE/frais 0,5 % ci-dessous sont des archives de
-recherche ; ils ne décrivent pas la nouvelle combinaison. Un mode de simulation
-multiple compare les victoires et moyennes de chaque indicateur en direct,
-sans sélection de parcours. Détails : [simulation S&P](sp500-simulation.md).
+avec 0,12 % de frais par transaction pour la stratégie S&P. Les résultats
+ESE à 0,5 % ci-dessous sont des archives de recherche.
 
-
-Dernière mise à jour : **19 novembre 2026**.
+Dernière mise à jour le **3 décembre 2026**.
 
 Ce document rassemble les recherches disponibles dans le projet, leurs résultats favorables et défavorables, les décisions prises et les liens vers les rapports reproductibles. Il sert de point d’entrée ; les rapports détaillés conservent les paramètres, périodes, critères et contre-exemples de chaque campagne. Les chiffres ne sont pas recalculés à l’occasion de cette synthèse.
+
+## Audit des rendements annoncés sur Coca-Cola / PepsiCo · 3 décembre 2026
+
+Le +855,64 % du tutoriel AlphaBeacon est reproduit sur les CSV fournis. Leurs cours sont ceux de Ford et General Motors. Le calcul du signal utilise la période entière et le moteur applique une marge de 20 % à un écart synthétique. Sur les bonnes actions, l’adaptation causale à 252 séances perd −23,16 % sur la même période, face à +5,62 % pour la paire active et +198,68 % pour le passif. Le +46 000 % du reel ne fournit pas de règle complète. Les 30 interprétations du retard testées perdent toutes sur les cinq et dix dernières années. Recherche sans adoption. [Rapport et reproduction](cola-pair-claims-audit.md).
+
+## Retrait de l’arbitrage Coca-Cola / PepsiCo · 3 décembre 2026
+
+À la demande de l’utilisateur, l’entrée native et ses modes de validation et de simulation sont retirés. À cinq ans réels, la paire donnait −2,50 % annualisés face à +8,09 % pour le Buy & Hold 50/50, et un drawdown de −14,85 % face à −16,52 %. Le témoin reste reproductible dans le script de recherche indépendant. [Règle et vérifications historiques](cola-pair.md).
+
+## Retrait de la régression et affinage des cinq modèles · 3 décembre 2026
+
+À la demande de l’utilisateur, l’entrée native « S&P 500 · Régression » est retirée de l’interface. Les 74 variantes du filtre de baisses et des cinq modèles échouent aux critères de sélection. La variante diagnostique à 15 % de modèles creuse le drawdown sur les 36 fenêtres mobiles et dans les trois lots réservés totalisant 1 600 parcours. La règle à 32 séances et sa bande de cinq points sont reconduites. [Rapport et reproduction](pea-agreement-refinements.md).
 
 ## Adoption du filtre de baisses et des cinq modèles · 19 novembre 2026
 

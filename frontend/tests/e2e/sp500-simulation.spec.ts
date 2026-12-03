@@ -64,7 +64,10 @@ test("random simulation belongs only to built-in S&P strategy, compares two curv
   await expect(
     page.getByRole("tab", { name: "Simulation aléatoire" }),
   ).toHaveCount(0);
-  await page.locator(".strategy-list .strategy-built-in").click();
+  await page
+    .locator(".strategy-list .strategy-built-in")
+    .filter({ hasText: "Filtre de baisses + cinq modèles" })
+    .click();
   await expect(
     page.getByRole("tab", { name: "Validation historique", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -78,6 +81,7 @@ test("random simulation belongs only to built-in S&P strategy, compares two curv
     name: "Simulation aléatoire S&P 500",
   });
   expect(requests).toHaveLength(0);
+  await panel.getByLabel("Mode de génération").selectOption("single");
   await panel
     .getByRole("button", { name: "Générer un nouveau parcours" })
     .click();
@@ -87,6 +91,7 @@ test("random simulation belongs only to built-in S&P strategy, compares two curv
   expect(requests[0]).toEqual({
     years: 5,
     initial_capital: 10000,
+    strategy: "downside",
     fee_rate: 0.0012,
     whole_shares: true,
   });
@@ -105,13 +110,16 @@ test("random simulation belongs only to built-in S&P strategy, compares two curv
   await expect(table.getByRole("columnheader")).toHaveText([
     "Indicateur",
     "S&P 500 · Buy & Hold",
-    "S&P 500 · Régression",
+    "S&P 500 · Filtre de baisses + cinq modèles",
   ]);
   await expect(
     panel
       .getByRole("group", { name: "Légende de la simulation" })
       .locator("span"),
-  ).toHaveText(["S&P 500 · Buy & Hold", "S&P 500 · Régression"]);
+  ).toHaveText([
+    "S&P 500 · Buy & Hold",
+    "S&P 500 · Filtre de baisses + cinq modèles",
+  ]);
   await expect(panel).not.toContainText("Équipondération");
   for (const text of [
     "Des baisses de 30",
@@ -137,6 +145,7 @@ test("random simulation belongs only to built-in S&P strategy, compares two curv
   expect(requests[1]).toEqual({
     years: 3,
     initial_capital: 20000,
+    strategy: "downside",
     fee_rate: 0.0012,
     whole_shares: false,
   });
@@ -187,11 +196,15 @@ test("random simulation handles missing history and server errors then retries",
     else await route.fulfill({ json: result(999) });
   });
   await page.goto("/markets/strategy");
-  await page.locator(".strategy-list .strategy-built-in").click();
+  await page
+    .locator(".strategy-list .strategy-built-in")
+    .filter({ hasText: "Filtre de baisses + cinq modèles" })
+    .click();
   await page.getByRole("tab", { name: "Simulation aléatoire" }).click();
   const panel = page.getByRole("region", {
     name: "Simulation aléatoire S&P 500",
   });
+  await panel.getByLabel("Mode de génération").selectOption("single");
   const generate = panel.getByRole("button", {
     name: "Générer un nouveau parcours",
   });
@@ -235,6 +248,8 @@ test("batch updates live, stops and compares win rates without plotting every pa
       if (!String(input).endsWith("/portfolio/sp500-simulation/batch"))
         return original(input, init);
       const payload = JSON.parse(String(init?.body));
+      if (payload.strategy !== "downside")
+        throw new Error("Stratégie inattendue");
       const encoder = new TextEncoder();
       let completed = 0;
       const stream = new ReadableStream({
@@ -286,7 +301,10 @@ test("batch updates live, stops and compares win rates without plotting every pa
     };
   });
   await page.goto("/markets/strategy");
-  await page.locator(".strategy-list .strategy-built-in").click();
+  await page
+    .locator(".strategy-list .strategy-built-in")
+    .filter({ hasText: "Filtre de baisses + cinq modèles" })
+    .click();
   await page.getByRole("tab", { name: "Simulation aléatoire" }).click();
   const panel = page.getByRole("region", {
     name: "Simulation aléatoire S&P 500",
@@ -344,9 +362,9 @@ test("batch updates live, stops and compares win rates without plotting every pa
   await expect(table.getByRole("columnheader")).toHaveText([
     "Indicateur",
     "Buy & Hold · moyenne",
-    "Régression · moyenne",
+    "Filtre de baisses + cinq modèles · moyenne",
     "Buy & Hold gagne",
-    "Régression gagne",
+    "Filtre de baisses + cinq modèles gagne",
     "Égalités",
   ]);
   await page.screenshot({
