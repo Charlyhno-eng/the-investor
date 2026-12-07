@@ -12,17 +12,21 @@ test("quantities persist and drive allocation and correlations", async ({
     ),
   );
   await page.goto("/markets/portfolio");
+  await page.getByText("Liste des positions", { exact: true }).click();
   await page.getByLabel("Quantité Action test", { exact: true }).fill("2.5");
   await page.getByLabel("Quantité Bitcoin", { exact: true }).fill("1");
   await expect(page.getByRole("cell", { name: /200,00\s*€/ })).toBeVisible();
   await page.reload();
+  await page.getByText("Liste des positions", { exact: true }).click();
   await expect(
     page.getByLabel("Quantité Action test", { exact: true }),
   ).toHaveValue("2.5");
   await page
     .getByRole("region", { name: "Répartition du portefeuille", exact: true })
     .scrollIntoViewIfNeeded();
-  await expect(page.locator(".portfolio-total")).toContainText(/280,00\s*€/);
+  await expect(page.locator(".portfolio-summary-total")).toContainText(
+    /280,00\s*€/,
+  );
   const slice = page.locator(".allocation-slice").first();
   await expect(slice).toHaveAttribute("aria-label", /Action test/);
   await slice.focus();
@@ -31,6 +35,7 @@ test("quantities persist and drive allocation and correlations", async ({
   await page.screenshot({
     path: test.info().outputPath("portfolio-allocation.png"),
   });
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page.getByRole("tab", { name: "Corrélations", exact: true }).click();
   await expect(page.locator(".correlation-table")).toContainText("-0,5");
   await expect(page.locator(".correlation-meta")).toContainText(
@@ -54,6 +59,7 @@ test("quantities persist and drive allocation and correlations", async ({
   await page
     .getByRole("link", { name: "Vue d’ensemble du Portfolio", exact: true })
     .click();
+  await page.getByText("Liste des positions", { exact: true }).click();
   await expect(
     page.getByLabel("Quantité Action test", { exact: true }),
   ).toHaveValue("2.5");
@@ -145,12 +151,15 @@ test("portfolio tables expand to show every position and correlation row", async
   await expect(
     page.getByRole("heading", { name: "Portfolio", exact: true }),
   ).toBeVisible();
+  await page.getByText("Liste des positions", { exact: true }).click();
   await expect(page.locator(".positions-table tbody tr")).toHaveCount(9);
   for (const selector of [".positions-table", ".correlation-table"]) {
-    if (selector.includes("correlation"))
+    if (selector.includes("correlation")) {
+      await page.getByRole("tab", { name: "Analyse", exact: true }).click();
       await page
         .getByRole("tab", { name: "Corrélations", exact: true })
         .click();
+    }
     await expect(page.locator(`${selector} tbody tr`)).toHaveCount(9);
     expect(
       await page.locator(selector).evaluate((table) => {
@@ -169,9 +178,8 @@ test("portfolio tables expand to show every position and correlation row", async
   });
 });
 
-test("portfolio stays in euros and keeps summary at the right of its heading", async ({
+test("portfolio keeps an accessible euro summary above the tabs", async ({
   page,
-  isMobile,
 }) => {
   await mockApi(page);
   await page.addInitScript(() => {
@@ -186,7 +194,9 @@ test("portfolio stays in euros and keeps summary at the right of its heading", a
     );
   });
   await page.goto("/");
-  await expect(page.locator(".portfolio-total")).toContainText(/200,00\s*€/);
+  await expect(page.locator(".portfolio-summary-total")).toContainText(
+    /200,00\s*€/,
+  );
   await expect(
     page.getByRole("button", { name: "Paramètres", exact: true }),
   ).toHaveCount(0);
@@ -195,27 +205,22 @@ test("portfolio stays in euros and keeps summary at the right of its heading", a
       exact: true,
     }),
   ).toHaveCount(0);
-  const header = page.locator(".portfolio-heading");
-  const summary = header.locator(".portfolio-summary");
-  await expect(summary).toBeVisible();
-  const headingBounds = (await header.boundingBox())!;
+  const summary = page.getByRole("region", { name: "Synthèse du compte" });
+  await expect(summary.locator("dt")).toHaveText([
+    "Titres",
+    "Liquidités courtier",
+    "Comptes bancaires",
+  ]);
+  const tabs = page.getByRole("tablist", { name: "Vues du Portfolio" });
   const summaryBounds = (await summary.boundingBox())!;
-  expect(
-    Math.abs(
-      headingBounds.x +
-        headingBounds.width -
-        summaryBounds.x -
-        summaryBounds.width,
-    ),
-  ).toBeLessThan(2);
-  if (!isMobile) {
-    const titleBounds = (await header.locator(".asset-title").boundingBox())!;
-    expect(summaryBounds.x).toBeGreaterThan(titleBounds.x + titleBounds.width);
-    expect(summaryBounds.y).toBeLessThan(titleBounds.y + titleBounds.height);
-  }
+  const tabsBounds = (await tabs.boundingBox())!;
+  expect(summaryBounds.y + summaryBounds.height).toBeLessThanOrEqual(
+    tabsBounds.y,
+  );
   await page.screenshot({
     path: test.info().outputPath("portfolio-heading.png"),
   });
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page.getByRole("tab", { name: "Corrélations", exact: true }).click();
   await expect(
     page.getByText(
@@ -234,7 +239,9 @@ test("portfolio stays in euros and keeps summary at the right of its heading", a
     .focus();
   await expect(page.getByRole("tooltip")).toBeVisible();
   await page.reload();
-  await expect(page.locator(".portfolio-total")).toContainText(/200,00\s*€/);
+  await expect(page.locator(".portfolio-summary-total")).toContainText(
+    /200,00\s*€/,
+  );
 });
 
 test("positions display colored regression deviations with their actual dates", async ({
@@ -248,6 +255,7 @@ test("positions display colored regression deviations with their actual dates", 
     ),
   );
   await page.goto("/markets/portfolio");
+  await page.getByText("Liste des positions", { exact: true }).click();
   const deviations = page.locator(".regression-deviation");
   await expect(deviations).toHaveCount(2);
   await expect(deviations.first()).toContainText("-1,8 σ");
@@ -276,6 +284,7 @@ test("regression column tooltip escapes the table clipping and stays on screen",
     ),
   );
   await page.goto("/markets/portfolio");
+  await page.getByText("Liste des positions", { exact: true }).click();
   const button = page.getByRole("button", {
     name: "Définition : Écart à la régression sur cinq ans",
     exact: true,
@@ -327,13 +336,16 @@ test("positions load without requesting correlations or the benchmark", async ({
     );
   });
   await page.goto("/markets/portfolio");
-  await expect(page.locator(".portfolio-total")).toContainText(/160,00\s*€/);
+  await expect(page.locator(".portfolio-summary-total")).toContainText(
+    /160,00\s*€/,
+  );
   expect(requests.length).toBeGreaterThan(0);
   expect(
     requests.every(
       (request) => !request.include_correlation && !request.include_benchmark,
     ),
   ).toBe(true);
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page.getByRole("tab", { name: "Corrélations", exact: true }).click();
   await expect.poll(() => requests.at(-1)?.include_correlation).toBe(true);
   expect(requests.at(-1)?.include_benchmark).toBe(true);

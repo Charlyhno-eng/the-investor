@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { date, number, percent } from "../../lib/format";
 import type { Asset, Point } from "../../lib/types";
-import { predict } from "./model";
+import type { predict } from "./model";
 import { PredictionChart } from "./PredictionChart";
 
 export function PredictionPanel({
@@ -13,16 +13,46 @@ export function PredictionPanel({
   portfolio?: boolean;
   points: Point[];
 }) {
-  const result = useMemo(() => {
-    if (asset.frequency !== "daily")
-      return { error: "Cette projection nécessite un historique quotidien." };
-    try {
-      return { model: predict(points, asset.category === "crypto") };
-    } catch (error) {
-      return { error: (error as Error).message };
-    }
-  }, [asset.category, asset.frequency, points]);
-  const model = result.model;
+  const [projection, setProjection] = useState<{
+    points: Point[];
+    category: Asset["category"];
+    result:
+      | { model: ReturnType<typeof predict>; error?: never }
+      | { error: string; model?: never };
+  }>();
+  const { category, frequency } = asset;
+  useEffect(() => {
+    if (frequency !== "daily") return;
+    const worker = new Worker(
+      new URL("./assetPredictionWorker.ts", import.meta.url),
+      {
+        type: "module",
+      },
+    );
+    worker.onmessage = ({
+      data,
+    }: MessageEvent<NonNullable<typeof projection>["result"]>) => {
+      setProjection({ points, category, result: data });
+      worker.terminate();
+    };
+    worker.onerror = () => {
+      setProjection({
+        points,
+        category,
+        result: { error: "Le calcul de la projection a échoué." },
+      });
+      worker.terminate();
+    };
+    worker.postMessage({ points, crypto: category === "crypto" });
+    return () => worker.terminate();
+  }, [category, frequency, points]);
+  const result =
+    frequency !== "daily"
+      ? { error: "Cette projection nécessite un historique quotidien." }
+      : projection?.points === points && projection.category === category
+        ? projection.result
+        : null;
+  const model = result?.model;
   const last = model?.history.at(-1);
   const terminal = model?.forecast.at(-1);
   const price = (value: number) =>
@@ -34,7 +64,13 @@ export function PredictionPanel({
         portfolio ? "Prédiction du portefeuille" : "Prédiction de l’actif"
       }
     >
-      {result.error && (
+      {!result && (
+        <div className="chart-placeholder" role="status">
+          <span className="spinner" />
+          Calcul de la projection…
+        </div>
+      )}
+      {result?.error && (
         <p className="error" role="alert">
           {result.error}
         </p>

@@ -72,6 +72,7 @@ const paths: Record<string, React.ReactNode> = {
       <path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.3l8 4.5" />
     </>
   ),
+  currency: <path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4" />,
   bond: (
     <>
       <path d="m3 9 9-6 9 6M4 10h16M5 19h14M3 22h18M6 10v9m6-9v9m6-9v9" />
@@ -113,6 +114,8 @@ const paths: Record<string, React.ReactNode> = {
   ),
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
+  edit: <path d="m4 16 11-11a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Zm9-9 3 3" />,
+  trash: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,
   chevron: <path d="m6 9 6 6 6-6" />,
   "chevron-up": <path d="m6 15 6-6 6 6" />,
   "chevrons-up": <path d="m6 12 6-6 6 6m-12 6 6-6 6 6" />,

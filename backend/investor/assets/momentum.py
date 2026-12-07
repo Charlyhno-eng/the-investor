@@ -105,7 +105,8 @@ def momentum(asset_id=None, benchmark=None, category="stock"):
             ).fetchone():
                 raise HTTPException(422, "Aucun historique disponible")
         latest = db.execute(
-            "SELECT MAX(o.date) FROM observations o JOIN assets a ON a.id=o.asset_id WHERE a.category=?",
+            "SELECT MAX((SELECT MAX(date) FROM observations WHERE asset_id=a.id)) "
+            "FROM assets a WHERE a.category=?",
             (category,),
         ).fetchone()[0]
         if latest is None:

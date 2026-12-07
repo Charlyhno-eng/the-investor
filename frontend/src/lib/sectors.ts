@@ -43,6 +43,7 @@ export function currencyCountry(id: string) {
         NOK: "Norvège",
         DKK: "Danemark",
         PLN: "Pologne",
+        GEL: "Géorgie",
         USD: "États-Unis",
       } as Record<string, string>
     )[code] ?? code

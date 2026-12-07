@@ -1,10 +1,18 @@
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link } from "react-router";
 import { Icon } from "../../components/Icon";
 import { NumberInput } from "../../components/NumberInput";
 import { Tooltip } from "../../components/Tooltip";
 import { stockCountry } from "../../lib/countries";
 import { money } from "../../lib/currency";
-import { date } from "../../lib/format";
+import { changeTone, date, percent } from "../../lib/format";
 import type { Asset } from "../../lib/types";
 import { RegressionDeviation, type Deviation } from "./RegressionDeviation";
 import type { Quantities } from "./quantities";
@@ -12,7 +20,107 @@ import type { PortfolioResult } from "./types";
 import { useMomentumScores } from "../momentum/useMomentumScores";
 import { MomentumCell, MomentumHeading } from "../momentum/MomentumCell";
 
-export function PositionsTable({
+function AverageCost({
+  asset,
+  quantity,
+  average,
+  save,
+}: {
+  asset: Asset;
+  quantity: number;
+  average?: number;
+  save: (id: string, quantity: number, price: number) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      trigger.current?.focus();
+      returnFocus.current = false;
+    }
+  }, [editing]);
+  function closeEditor() {
+    returnFocus.current = true;
+    setEditing(false);
+    setError("");
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const price = Number(new FormData(event.currentTarget).get("average"));
+    setSaving(true);
+    setError("");
+    try {
+      await save(asset.id, quantity, price);
+      closeEditor();
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (!quantity) return "—";
+  return editing ? (
+    <form
+      className="average-cost-form"
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !saving) closeEditor();
+      }}
+    >
+      <input
+        type="number"
+        step="0.01"
+        inputMode="decimal"
+        autoFocus
+        min={0}
+        required
+        disabled={saving}
+        name="average"
+        defaultValue={average?.toFixed(2)}
+        aria-label={`Prix moyen d’achat de ${asset.name} (€)`}
+      />
+      <button
+        className="secondary-button"
+        disabled={saving}
+        aria-label="Enregistrer"
+        title="Enregistrer"
+      >
+        <Icon name="check" size={16} />
+      </button>
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={saving}
+        aria-label="Annuler"
+        title="Annuler"
+        onClick={closeEditor}
+      >
+        <Icon name="close" size={16} />
+      </button>
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  ) : (
+    <button
+      className="secondary-button average-cost-button"
+      ref={trigger}
+      type="button"
+      aria-label={`Modifier le prix moyen d’achat de ${asset.name}`}
+      onClick={() => setEditing(true)}
+    >
+      {average === undefined ? "Renseigner" : money(average)}
+    </button>
+  );
+}
+
+export const PositionsTable = memo(function PositionsTable({
   assets,
   result,
   deviations,
@@ -21,6 +129,8 @@ export function PositionsTable({
   lockedAssetIds,
   onToggleLock,
   simulation,
+  costs,
+  onAverageCost,
 }: {
   assets: Asset[];
   result: PortfolioResult | null;
@@ -30,8 +140,23 @@ export function PositionsTable({
   lockedAssetIds: string[];
   onToggleLock?: (id: string) => void;
   simulation: boolean;
+  costs?: Record<string, number | null>;
+  onAverageCost?: (
+    id: string,
+    quantity: number,
+    price: number,
+  ) => Promise<void>;
 }) {
   const momentum = useMomentumScores(assets);
+  const positionsById = useMemo(
+    () => new Map(result?.positions.map((position) => [position.id, position])),
+    [result?.positions],
+  );
+  const deviationsById = useMemo(
+    () => new Map(deviations.map((deviation) => [deviation.id, deviation])),
+    [deviations],
+  );
+  const locks = useMemo(() => new Set(lockedAssetIds), [lockedAssetIds]);
   return (
     <div className="table-scroll">
       <table className="positions-table">
@@ -39,14 +164,16 @@ export function PositionsTable({
           <tr>
             <th>Actif</th>
             <th>Quantité détenue</th>
+            {onAverageCost && <th>Prix moyen d’achat</th>}
             <th>Valeur en €</th>
+            {onAverageCost && <th>Performance</th>}
             <th>Date du cours</th>
             <th>
               <MomentumHeading />
             </th>
             <th>
               Écart à la régression{" "}
-              <Tooltip floating label="Écart à la régression sur cinq ans">
+              <Tooltip label="Écart à la régression sur cinq ans">
                 Écart du dernier prix à la régression logarithmique des cinq
                 dernières années, divisé par l’écart-type des résidus (n − 2).
                 Vert : sous la tendance ; jaune : proche de la tendance ; rouge
@@ -60,8 +187,14 @@ export function PositionsTable({
         </thead>
         <tbody>
           {assets.map((asset, index) => {
-            const position = result?.positions.find((p) => p.id === asset.id);
-            const deviation = deviations.find((p) => p.id === asset.id);
+            const cost = costs?.[asset.id];
+            const quantity = quantities[asset.id] ?? 0;
+            const position = positionsById.get(asset.id);
+            const performance =
+              position && quantity > 0 && cost != null && cost > 0
+                ? (position.value - cost) / cost
+                : null;
+            const deviation = deviationsById.get(asset.id);
             return (
               <tr
                 key={asset.id}
@@ -95,7 +228,7 @@ export function PositionsTable({
                   <label>
                     <span className="sr-only">Quantité {asset.name}</span>
                     <NumberInput
-                      disabled={lockedAssetIds.includes(asset.id)}
+                      disabled={locks.has(asset.id)}
                       min={0}
                       max={1e15}
                       step="any"
@@ -107,21 +240,40 @@ export function PositionsTable({
                     <button
                       type="button"
                       className="quantity-lock"
-                      aria-label={`${lockedAssetIds.includes(asset.id) ? "Déverrouiller" : "Verrouiller"} ${asset.name}`}
-                      aria-pressed={lockedAssetIds.includes(asset.id)}
+                      aria-label={`${locks.has(asset.id) ? "Déverrouiller" : "Verrouiller"} ${asset.name}`}
+                      aria-pressed={locks.has(asset.id)}
                       title="Conserver cette quantité dans toutes les optimisations"
                       onClick={() => onToggleLock(asset.id)}
                     >
                       <Icon
-                        name={
-                          lockedAssetIds.includes(asset.id) ? "lock" : "unlock"
-                        }
+                        name={locks.has(asset.id) ? "lock" : "unlock"}
                         size={18}
                       />
                     </button>
                   )}
                 </td>
+                {onAverageCost && (
+                  <td>
+                    <AverageCost
+                      asset={asset}
+                      quantity={quantity}
+                      average={
+                        cost == null || !quantity ? undefined : cost / quantity
+                      }
+                      save={onAverageCost}
+                    />
+                  </td>
+                )}
                 <td>{position ? money(position.value) : "—"}</td>
+                {onAverageCost && (
+                  <td
+                    className={changeTone(
+                      performance === null ? null : performance * 100,
+                    )}
+                  >
+                    {percent(performance, true)}
+                  </td>
+                )}
                 <td>{position ? date(position.date) : "—"}</td>
                 <td>
                   <MomentumCell asset={asset} momentum={momentum} />
@@ -136,4 +288,4 @@ export function PositionsTable({
       </table>
     </div>
   );
-}
+});

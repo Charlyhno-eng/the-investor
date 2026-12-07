@@ -14,6 +14,10 @@ REMOVED_CRYPTO = ("yf-ada-usd", "yf-xrp-usd")
 
 REMOVED_ETF = ("yf-spy", "yf-ese.pa")
 
+GEORGIAN_LARI = "GELUSD=X"
+GEORGIAN_LARI_ID = "yf-gelusd=x"
+GEORGIAN_LARI_SOURCE = "nbg:USD/GEL"
+
 ETF = {
     "PSP5.PA": "Amundi PEA S&P 500 UCITS ETF Acc",
     "CAC.PA": "Amundi CAC 40 UCITS ETF Dist",

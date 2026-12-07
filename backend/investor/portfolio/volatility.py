@@ -8,11 +8,11 @@ from datetime import date, timedelta
 import numpy as np
 from fastapi import HTTPException
 from scipy.optimize import minimize
-from threadpoolctl import threadpool_limits
 
 from investor.assets.comparison import INDEX, ensure_references
 from investor.db import connect
 from investor.portfolio.service import PortfolioRequest, portfolio
+from investor.portfolio.statistics import single_threaded_blas
 
 
 def buckets(values, monthly):
@@ -102,7 +102,7 @@ def markowitz_frontier(means, covariance):
     }
 
     def solve(initial, constraints):
-        with threadpool_limits(limits=1, user_api="blas"):
+        with single_threaded_blas():
             result = minimize(
                 lambda w: float(w @ scaled @ w),
                 initial,
@@ -301,18 +301,18 @@ def load_histories(connection, assets, *, include_benchmark=True, allow_cached=F
     if ensure_references(connection, sorted(symbols), allow_cached=allow_cached):
         return None
     euro = reference(connection, "EURUSD=X")
+    exchange = {"USD": None, "EUR": euro}
+    for currency in set(currencies) - exchange.keys():
+        exchange[currency] = reference(connection, f"{currency}USD=X")
+    native = [observations(connection, asset) for asset in assets]
     histories = [
-        converted(
-            observations(connection, a),
-            None if c == "USD" else reference(connection, f"{c}USD=X"),
-            euro,
-        )
-        for a, c in zip(assets, currencies, strict=True)
+        converted(values, exchange[currency], euro)
+        for values, currency in zip(native, currencies, strict=True)
     ]
     benchmark = (
         converted(reference(connection, INDEX), None, euro) if include_benchmark else {}
     )
-    return histories, benchmark
+    return histories, benchmark, native
 
 
 def load_map(
@@ -354,7 +354,7 @@ def load_map(
     )
     if loaded is None:
         return {"status": "pending"}
-    all_histories, _ = loaded
+    all_histories, _, _ = loaded
     histories = all_histories[: len(assets)]
     benchmark = all_histories[index if index is not None else -1]
     return risk_map(

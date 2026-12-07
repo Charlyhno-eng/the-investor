@@ -73,9 +73,11 @@ const metricRows: {
 export function PerformanceMetrics({
   result: ready,
   assetName,
+  euroBenchmark = false,
 }: {
   result: Pick<PerformanceResult, "metrics">;
   assetName?: string;
+  euroBenchmark?: boolean;
 }) {
   const columns = series.filter(
     (s) => s.key !== "optimized" && ready.metrics[s.key],
@@ -102,112 +104,121 @@ export function PerformanceMetrics({
                     ? (assetName ?? "Ma stratégie")
                     : s.key === "optimized"
                       ? "Ma stratégie optimisée"
-                      : s.title}
+                      : euroBenchmark && s.key === "benchmark"
+                        ? "Euro"
+                        : s.title}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {metricRows.map((metric) => (
-              <tr key={metric.key}>
-                <th scope="row">
-                  {metric.label}{" "}
-                  <Tooltip label={metric.label} floating question>
-                    {metric.explanation}
-                  </Tooltip>
-                  <small>
-                    {metric.key === "beta"
-                      ? "Sensibilité au marché"
-                      : metric.lower
-                        ? "Plus faible"
-                        : "Plus élevé"}
-                  </small>
-                </th>
-                {columns.map(({ key }) => {
-                  const raw = ready.metrics[key]?.[metric.key];
-                  const normalize = (raw: number | null | undefined) =>
-                    raw == null
-                      ? null
-                      : metric.key === "max_drawdown"
-                        ? Math.abs(raw)
-                        : raw;
-                  const value = normalize(raw);
-                  const compare = (reference: number | null, name: string) => {
-                    const delta =
-                      value == null || reference == null
+            {metricRows
+              .filter(({ key }) => !euroBenchmark || key !== "beta")
+              .map((metric) => (
+                <tr key={metric.key}>
+                  <th scope="row">
+                    {metric.label}{" "}
+                    <Tooltip label={metric.label} question>
+                      {metric.explanation}
+                    </Tooltip>
+                    <small>
+                      {metric.key === "beta"
+                        ? "Sensibilité au marché"
+                        : metric.lower
+                          ? "Plus faible"
+                          : "Plus élevé"}
+                    </small>
+                  </th>
+                  {columns.map(({ key }) => {
+                    const raw = ready.metrics[key]?.[metric.key];
+                    const normalize = (raw: number | null | undefined) =>
+                      raw == null
                         ? null
-                        : (value - reference) * (metric.lower ? -1 : 1);
-                    const state =
-                      delta == null || metric.key === "beta"
-                        ? "unavailable"
-                        : Math.abs(delta) < 1e-10
-                          ? "equal"
-                          : delta > 0
-                            ? "better"
-                            : "worse";
-                    const status =
-                      metric.key === "beta"
-                        ? "Sensibilité au S&P 500 ; un bêta plus élevé n’est pas nécessairement meilleur"
-                        : delta == null
-                          ? `Comparaison indisponible avec ${name}`
-                          : state === "equal"
-                            ? `Équivalent ${name === "le S&P 500" ? "au S&P 500" : `à ${name}`}`
-                            : state === "better"
-                              ? `Meilleur que ${name}`
-                              : `Moins bon que ${name}`;
-                    return { state, status };
-                  };
-                  const benchmark = compare(
-                    normalize(ready.metrics.benchmark[metric.key]),
-                    "le S&P 500",
-                  );
-                  const current = compare(
-                    normalize(ready.metrics.portfolio[metric.key]),
-                    "la stratégie de base",
-                  );
-                  const markers =
-                    key === "benchmark"
-                      ? [
-                          {
-                            state: "reference",
-                            status: "Référence S&P 500",
-                          },
-                        ]
-                      : key === "optimized" || key.startsWith("beta_")
-                        ? [benchmark, current]
-                        : [benchmark];
-                  const status = markers.map((m) => m.status).join(" · ");
-                  return (
-                    <td
-                      key={key}
-                      data-comparison={
-                        key === "benchmark" ? "reference" : benchmark.state
-                      }
-                      title={status}
-                    >
-                      <span className="metric-value">
-                        <span className="metric-signals">
-                          {markers.map((marker, i) => (
-                            <i
-                              key={i}
-                              data-comparison={marker.state}
-                              role="img"
-                              aria-label={marker.status}
-                              title={marker.status}
-                            />
-                          ))}
+                        : metric.key === "max_drawdown"
+                          ? Math.abs(raw)
+                          : raw;
+                    const value = normalize(raw);
+                    const compare = (
+                      reference: number | null,
+                      name: string,
+                    ) => {
+                      const delta =
+                        value == null || reference == null
+                          ? null
+                          : (value - reference) * (metric.lower ? -1 : 1);
+                      const state =
+                        delta == null || metric.key === "beta"
+                          ? "unavailable"
+                          : Math.abs(delta) < 1e-10
+                            ? "equal"
+                            : delta > 0
+                              ? "better"
+                              : "worse";
+                      const status =
+                        metric.key === "beta"
+                          ? "Sensibilité au S&P 500 ; un bêta plus élevé n’est pas nécessairement meilleur"
+                          : delta == null
+                            ? `Comparaison indisponible avec ${name}`
+                            : state === "equal"
+                              ? `Équivalent ${name === "le S&P 500" ? "au S&P 500" : `à ${name}`}`
+                              : state === "better"
+                                ? `Meilleur que ${name}`
+                                : `Moins bon que ${name}`;
+                      return { state, status };
+                    };
+                    const benchmark = compare(
+                      normalize(ready.metrics.benchmark[metric.key]),
+                      euroBenchmark ? "l’euro" : "le S&P 500",
+                    );
+                    const current = compare(
+                      normalize(ready.metrics.portfolio[metric.key]),
+                      "la stratégie de base",
+                    );
+                    const markers =
+                      key === "benchmark"
+                        ? [
+                            {
+                              state: "reference",
+                              status: euroBenchmark
+                                ? "Référence euro"
+                                : "Référence S&P 500",
+                            },
+                          ]
+                        : key === "optimized" || key.startsWith("beta_")
+                          ? [benchmark, current]
+                          : [benchmark];
+                    const status = markers.map((m) => m.status).join(" · ");
+                    return (
+                      <td
+                        key={key}
+                        data-comparison={
+                          key === "benchmark" ? "reference" : benchmark.state
+                        }
+                        title={status}
+                      >
+                        <span className="metric-value">
+                          <span className="metric-signals">
+                            {markers.map((marker, i) => (
+                              <i
+                                key={i}
+                                data-comparison={marker.state}
+                                role="img"
+                                aria-label={marker.status}
+                                title={marker.status}
+                              />
+                            ))}
+                          </span>
+                          {value == null
+                            ? "—"
+                            : metric.ratio
+                              ? number(value, 2)
+                              : percent(value)}
                         </span>
-                        {value == null
-                          ? "—"
-                          : metric.ratio
-                            ? number(value, 2)
-                            : percent(value)}
-                      </span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

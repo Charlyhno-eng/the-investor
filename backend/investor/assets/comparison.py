@@ -12,6 +12,8 @@ from investor import db
 from investor.portfolio.statistics import curve_metrics
 
 INDEX = "^SP500TR"
+EURO = "EURUSD=X"
+EURO_ID = "yf-eurusd=x"
 
 # Total-return factor proxies used by the conditional stress model.
 STRESS_ETFS = {"SPY", "EFA", "TLT", "HYG", "GLD", "USO", "QQQ"}
@@ -76,6 +78,7 @@ def compare(
             raise HTTPException(
                 422, "Une série de taux ne mesure pas une performance totale."
             )
+        currency_comparison = asset["category"] == "currency"
         currency = (
             asset["unit"]
             if asset["category"] in ("stock", "etf", "currency")
@@ -86,12 +89,21 @@ def compare(
             currency = "GBP"
         if not re.fullmatch(r"[A-Z]{3}", currency):
             raise HTTPException(422, "Devise de l’actif non prise en charge.")
-        index = INDEX if reinvest else "^GSPC"
-        symbols = [index] + ([f"{currency}USD=X"] if currency != "USD" else [])
-        if ensure_references(connection, symbols):
-            return {"status": "pending"}
         lower = start.isoformat() if start else "0001-01-01"
         upper = end.isoformat() if end else "9999-12-31"
+        index = EURO if currency_comparison else INDEX if reinvest else "^GSPC"
+        local_euro = (
+            currency_comparison
+            and connection.execute(
+                "SELECT 1 FROM observations a JOIN observations e ON e.date=a.date "
+                "WHERE a.asset_id=? AND e.asset_id=? AND a.date BETWEEN ? AND ? LIMIT 1 OFFSET 1",
+                (asset_id, EURO_ID, lower, upper),
+            ).fetchone()
+        )
+        fx_symbol = f"{currency}USD=X" if currency != "USD" else None
+        symbols = ([] if local_euro else [index]) + ([fx_symbol] if fx_symbol else [])
+        if ensure_references(connection, symbols, allow_cached=currency_comparison):
+            return {"status": "pending"}
         table = "observations"
         if asset["category"] in ("stock", "etf") and not reinvest:
             if ensure_prices(connection, asset):
@@ -101,20 +113,26 @@ def compare(
             f"SELECT date,value FROM {table} WHERE asset_id=? AND date>=? AND date<=? ORDER BY date",
             (asset_id, lower, upper),
         ).fetchall()
-        refs = {
-            row["date"]: row["value"]
-            for row in connection.execute(
-                "SELECT date,value FROM reference_observations WHERE symbol=?", (index,)
+        reference_rows = (
+            connection.execute(
+                "SELECT date,value FROM observations WHERE asset_id=? AND date>=? AND date<=?",
+                (EURO_ID, lower, upper),
             )
-        }
+            if local_euro
+            else connection.execute(
+                "SELECT date,value FROM reference_observations WHERE symbol=? AND date>=? AND date<=?",
+                (index, lower, upper),
+            )
+        )
+        refs = {row["date"]: row["value"] for row in reference_rows}
         fx = (
             None
-            if currency == "USD"
+            if fx_symbol is None
             else {
                 row["date"]: row["value"]
                 for row in connection.execute(
-                    "SELECT date,value FROM reference_observations WHERE symbol=?",
-                    (symbols[1],),
+                    "SELECT date,value FROM reference_observations WHERE symbol=? AND date>=? AND date<=?",
+                    (fx_symbol, lower, upper),
                 )
             }
         )
@@ -253,3 +271,62 @@ def ensure_prices(connection, asset):
         (symbol, asset["category"], symbol),
     )
     return True
+
+
+def compare_bitcoin(asset_id: str, years: int):
+    """Price of one unit of the asset in BTC, indexed on the first shared date."""
+    with db.connect() as connection:
+        asset = connection.execute(
+            "SELECT category FROM assets WHERE id=?", (asset_id,)
+        ).fetchone()
+        if not asset:
+            raise HTTPException(404, "Actif introuvable")
+        if asset["category"] != "crypto":
+            raise HTTPException(
+                422, "Cette comparaison est réservée aux cryptomonnaies."
+            )
+        local_bitcoin = connection.execute(
+            "SELECT 1 FROM observations WHERE asset_id='yf-btc-usd' LIMIT 1"
+        ).fetchone()
+        if not local_bitcoin and ensure_references(
+            connection, ["BTC-USD"], allow_cached=True
+        ):
+            return {"status": "pending"}
+        reference_table, reference_key, reference_id = (
+            ("observations", "asset_id", "yf-btc-usd")
+            if local_bitcoin
+            else ("reference_observations", "symbol", "BTC-USD")
+        )
+        rows = connection.execute(
+            f"""
+            SELECT a.date, a.value AS price, b.value AS bitcoin
+            FROM observations a
+            JOIN {reference_table} b ON a.date=b.date AND b.{reference_key}=?
+            WHERE a.asset_id=? AND a.value>0 AND b.value>0
+            ORDER BY a.date
+            """,
+            (reference_id, asset_id),
+        ).fetchall()
+        points = []
+        if rows:
+            latest = date.fromisoformat(rows[-1]["date"])
+            try:
+                lower = latest.replace(year=latest.year - years)
+            except ValueError:
+                lower = latest.replace(year=latest.year - years, day=28)
+            cutoff = lower.isoformat()
+            ratios = [
+                (row["date"], row["price"] / row["bitcoin"])
+                for row in rows
+                if row["date"] >= cutoff
+                and math.isfinite(row["price"])
+                and math.isfinite(row["bitcoin"])
+            ]
+            if ratios and ratios[0][1] > 0:
+                base = ratios[0][1]
+                points = [
+                    {"time": day, "value": 100 * (ratio / base)}
+                    for day, ratio in ratios
+                    if math.isfinite(100 * (ratio / base)) and ratio > 0
+                ]
+        return {"status": "ready", "points": points}

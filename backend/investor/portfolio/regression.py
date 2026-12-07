@@ -43,15 +43,9 @@ def regression_deviations(request):
                     }
                 )
                 continue
+            first = date.fromisoformat(rows[0]["date"])
             x = np.array(
-                [
-                    (
-                        date.fromisoformat(r["date"])
-                        - date.fromisoformat(rows[0]["date"])
-                    ).days
-                    / 365.25
-                    for r in rows
-                ]
+                [(date.fromisoformat(r["date"]) - first).days / 365.25 for r in rows]
             )
             y = np.log(values)
             centered = x - x.mean()

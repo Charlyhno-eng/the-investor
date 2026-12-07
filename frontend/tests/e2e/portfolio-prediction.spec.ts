@@ -45,6 +45,7 @@ test("allocation is below positions and portfolio prediction uses the shared mod
     });
   });
   await page.goto("/markets/portfolio");
+  await page.getByText("Liste des positions", { exact: true }).click();
   await expect(
     page.getByRole("tab", { name: "Positions", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -64,7 +65,10 @@ test("allocation is below positions and portfolio prediction uses the shared mod
     positionsBounds.y + positionsBounds.height,
   );
   await expect(allocation).toHaveCSS("border-top-width", "2px");
-  await page.getByRole("tab", { name: "Prédiction", exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Projection du modèle", exact: true })
+    .click();
   const panel = page.getByRole("region", {
     name: "Prédiction du portefeuille",
     exact: true,
@@ -99,7 +103,7 @@ test("allocation is below positions and portfolio prediction uses the shared mod
       name: "Projection du portefeuille",
       exact: true,
     }),
-  ).toContainText("Quantités et taux de change constants");
+  ).not.toContainText("Quantités et taux de change constants");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -111,12 +115,19 @@ test("allocation is below positions and portfolio prediction uses the shared mod
   });
   await page.getByRole("tab", { name: "Positions", exact: true }).click();
   const beforeReopen = requests.length;
-  await page.getByRole("tab", { name: "Prédiction", exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Projection du modèle", exact: true })
+    .click();
   await expect(panel.getByRole("img")).toBeVisible();
   expect(requests).toHaveLength(beforeReopen);
   await page.getByRole("tab", { name: "Positions", exact: true }).click();
+  await page.getByText("Liste des positions", { exact: true }).click();
   await page.getByLabel("Quantité Action test", { exact: true }).fill("3");
-  await page.getByRole("tab", { name: "Prédiction", exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Projection du modèle", exact: true })
+    .click();
   await expect
     .poll(() => requests.at(-1))
     .toEqual({
@@ -154,7 +165,11 @@ test("portfolio prediction explains missing positions and retries API failures",
     });
   });
   await page.goto("/markets/portfolio");
-  await page.getByRole("tab", { name: "Prédiction", exact: true }).click();
+  await page.getByText("Liste des positions", { exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "Projection du modèle", exact: true })
+    .click();
   const projection = page.getByRole("region", {
     name: "Projection du portefeuille",
     exact: true,

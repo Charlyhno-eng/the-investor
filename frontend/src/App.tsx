@@ -1,22 +1,22 @@
-import {
-  SimulationPanel,
-  type Scenario,
-} from "./features/simulation/SimulationPanel";
+import type { Scenario } from "./features/simulation/SimulationPanel";
 import { useStrategies } from "./features/portfolio/useStrategies";
-import {
-  StrategyLibrary,
-  StrategyWorkspace,
-} from "./features/portfolio/Strategies";
 import { WatchlistPanel } from "./features/portfolio/WatchlistPanel";
-import { useCallback, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Icon } from "./components/Icon";
 import { AssetLibrary } from "./features/assets/AssetLibrary";
-import { AssetDetail } from "./features/assets/AssetDetail";
-import { ImportDialog } from "./features/assets/ImportDialog";
+import { prepareAssetData } from "./features/assets/assetData";
 import { api } from "./lib/api";
 import { categories } from "./lib/format";
 import type { Asset, Category } from "./lib/types";
+import { useLoadingIndicator } from "./lib/useLoadingIndicator";
 import {
   readFavorites,
   isLibrary,
@@ -24,10 +24,40 @@ import {
   type Favorites,
 } from "./lib/favorites";
 import { PortfolioPanel } from "./features/portfolio/PortfolioPanel";
-import {
-  readQuantities,
-  type Quantities,
-} from "./features/portfolio/quantities";
+import { usePortfolioJournal } from "./features/portfolio/usePortfolioJournal";
+const loadAssetDetail = () => import("./features/assets/AssetDetail");
+const AssetDetail = lazy(() =>
+  loadAssetDetail().then(({ AssetDetail }) => ({ default: AssetDetail })),
+);
+
+function prepareAsset(asset: Asset) {
+  prepareAssetData(asset);
+  void loadAssetDetail().catch(() => undefined);
+}
+const ImportDialog = lazy(() =>
+  import("./features/assets/ImportDialog").then(({ ImportDialog }) => ({
+    default: ImportDialog,
+  })),
+);
+const SimulationPanel = lazy(() =>
+  import("./features/simulation/SimulationPanel").then(
+    ({ SimulationPanel }) => ({ default: SimulationPanel }),
+  ),
+);
+const loadStrategies = () => import("./features/portfolio/Strategies");
+const StrategyLibrary = lazy(() =>
+  loadStrategies().then(({ StrategyLibrary }) => ({
+    default: StrategyLibrary,
+  })),
+);
+const StrategyWorkspace = lazy(() =>
+  loadStrategies().then(({ StrategyWorkspace }) => ({
+    default: StrategyWorkspace,
+  })),
+);
+
+type Workspace = Category | Library | "strategy" | "simulation";
+
 export function App() {
   const strategies = useStrategies();
   const [simulationScenarios, setSimulationScenarios] = useState<Scenario[]>(
@@ -38,7 +68,15 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController();
     api<Scenario[]>("/simulation/scenarios", { signal: controller.signal })
-      .then(setSimulationScenarios)
+      .then((scenarios) => {
+        if (controller.signal.aborted) return;
+        setSimulationScenarios(scenarios);
+        setSimulationScenario((current) =>
+          scenarios.some(({ id }) => id === current)
+            ? current
+            : (scenarios[0]?.id ?? current),
+        );
+      })
       .catch((e: Error) => {
         if (!controller.signal.aborted) setSimulationError(e.message);
       });
@@ -52,11 +90,9 @@ export function App() {
   const [assets, setAssets] = useState<Asset[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
-  const [category, setCategory] = useState<
-      Category | Library | "strategy" | "simulation"
-    >(isLibrary(library) ? library : id ? "stock" : "portfolio"),
-    [adding, setAdding] = useState(false),
-    [revision, setRevision] = useState(0);
+  const showLoading = useLoadingIndicator(loading);
+  const [adding, setAdding] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [favorites, setFavorites] = useState<Favorites>(readFavorites);
   const [removedAssets, setRemovedAssets] = useState<string[]>(() => {
     try {
@@ -83,37 +119,77 @@ export function App() {
     }
     navigate(`/markets/${category}`);
   }
-  const visibleAssets = assets.filter(
-    (asset) => !removedAssets.includes(asset.id),
+  const visibleAssets = useMemo(() => {
+    const removed = new Set(removedAssets);
+    return assets.filter((asset) => !removed.has(asset.id));
+  }, [assets, removedAssets]);
+  const {
+    journal,
+    quantityError,
+    updateQuantity,
+    recordTrade,
+    recordAverageCost,
+  } = usePortfolioJournal();
+  const { quantities } = journal;
+  const { held, watched, tracked, counts } = useMemo(() => {
+    const held: Asset[] = [];
+    const watched: Asset[] = [];
+    const tracked: Asset[] = [];
+    const counts = new Map<Category, number>();
+    const visibleIds = new Set(visibleAssets.map((asset) => asset.id));
+    for (const asset of assets) {
+      const visible = visibleIds.has(asset.id);
+      if (visible)
+        counts.set(asset.category, (counts.get(asset.category) ?? 0) + 1);
+      const favorite = visible ? favorites[asset.id] : undefined;
+      const isHeld = favorite === "gold" || (quantities[asset.id] ?? 0) > 0;
+      if (isHeld) held.push(asset);
+      if (favorite === "silver") watched.push(asset);
+      if (isHeld || favorite === "silver") tracked.push(asset);
+    }
+    held.sort(
+      (a, b) =>
+        categories.findIndex((c) => c.id === a.category) -
+        categories.findIndex((c) => c.id === b.category),
+    );
+    return { held, watched, tracked, counts };
+  }, [assets, visibleAssets, favorites, quantities]);
+  const portfolioAssetIds = useMemo(
+    () => new Set(held.map((asset) => asset.id)),
+    [held],
   );
-  const [quantities, setQuantities] = useState<Quantities>(readQuantities);
-  function updateQuantity(id: string, quantity: number) {
-    const next = { ...quantities, [id]: quantity };
-    setQuantities(next);
-    try {
-      localStorage.setItem("investor-quantities", JSON.stringify(next));
-      setFavoriteError("");
-    } catch {
-      setFavoriteError(
-        "Les quantités n’ont pas pu être enregistrées ; elles restent disponibles dans cette session.",
-      );
-    }
-  }
+  const portfolioCatalogue = useMemo(
+    () =>
+      assets.filter(
+        (asset) =>
+          !removedAssets.includes(asset.id) || portfolioAssetIds.has(asset.id),
+      ),
+    [assets, removedAssets, portfolioAssetIds],
+  );
+  const missingPositions = useMemo(() => {
+    const known = new Set(assets.map((asset) => asset.id));
+    return Object.entries(quantities)
+      .filter(([id, quantity]) => quantity > 0 && !known.has(id))
+      .map(([id]) => id);
+  }, [assets, quantities]);
   const [favoriteError, setFavoriteError] = useState("");
-  function toggleFavorite(id: string) {
-    const next = { ...favorites };
-    if (next[id] === "silver") delete next[id];
-    else next[id] = next[id] === "gold" ? "silver" : "gold";
-    setFavorites(next);
-    try {
-      localStorage.setItem("investor-favorites", JSON.stringify(next));
-      setFavoriteError("");
-    } catch {
-      setFavoriteError(
-        "Les favoris restent disponibles dans cette session, mais leur enregistrement local a échoué.",
-      );
-    }
-  }
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      const next = { ...favorites };
+      if (next[id] === "silver") delete next[id];
+      else next[id] = next[id] === "gold" ? "silver" : "gold";
+      setFavorites(next);
+      try {
+        localStorage.setItem("investor-favorites", JSON.stringify(next));
+        setFavoriteError("");
+      } catch {
+        setFavoriteError(
+          "Les favoris restent disponibles dans cette session, mais leur enregistrement local a échoué.",
+        );
+      }
+    },
+    [favorites],
+  );
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   const imported = useCallback((assetId: string) => {
     setRemovedAssets((current) => {
@@ -130,11 +206,17 @@ export function App() {
     setRevision((v) => v + 1);
   }, []);
   const close = useCallback(() => setAdding(false), []);
+  const open = useCallback(() => setAdding(true), []);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     api<Asset[]>("/assets", { signal: controller.signal })
-      .then(setAssets)
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setAssets((current) =>
+          JSON.stringify(current) === JSON.stringify(next) ? current : next,
+        );
+      })
       .catch((e) => {
         if (e.name !== "AbortError") setError(e.message);
       })
@@ -148,30 +230,25 @@ export function App() {
     const interval = setInterval(refresh, 15000);
     return () => clearInterval(interval);
   }, [refresh]);
-  const selected = visibleAssets.find((a) => a.id === id);
-  const selectedCategory = selected?.category;
+  const selected = (
+    library === "portfolio" ? portfolioCatalogue : visibleAssets
+  ).find((a) => a.id === id);
   useEffect(() => {
-    if (selectedCategory)
-      setCategory((current) =>
-        isLibrary(library)
-          ? library
-          : isLibrary(current)
-            ? current
-            : selectedCategory,
-      );
-  }, [selectedCategory, library]);
-  useEffect(() => {
-    if (
-      categoryId === "strategy" ||
-      categoryId === "simulation" ||
-      isLibrary(categoryId) ||
-      categories.some((c) => c.id === categoryId)
-    )
-      setCategory(categoryId as Category | Library | "strategy" | "simulation");
-    else if (!id) setCategory("portfolio");
-  }, [categoryId, id]);
-  function choose(value: Category | Library | "strategy" | "simulation") {
-    setCategory(value);
+    if (selected) prepareAsset(selected);
+  }, [selected]);
+  const market = categories.find((category) => category.id === categoryId);
+  let category: Workspace = "portfolio";
+  if (id)
+    category = isLibrary(library) ? library : (selected?.category ?? "stock");
+  else if (
+    categoryId === "strategy" ||
+    categoryId === "simulation" ||
+    isLibrary(categoryId)
+  )
+    category = categoryId;
+  else if (market) category = market.id;
+
+  function choose(value: Workspace) {
     navigate(`/markets/${value}`);
   }
   return (
@@ -187,11 +264,6 @@ export function App() {
           />
           the investor<span className="brand-period">.</span>
         </Link>
-        <div className="header-workspace">
-          <span>Workspace</span>
-          <span className="header-slash">/</span>
-          <strong>Marchés</strong>
-        </div>
       </header>
       <div className="app-body">
         <nav className="category-rail" aria-label="Catégories d’actifs">
@@ -207,13 +279,7 @@ export function App() {
               <Icon name={view === "portfolio" ? "layers" : "star"} size={21} />
               <span>{view === "portfolio" ? "Portfolio" : "Watchlist"}</span>
               <span className="rail-count">
-                {
-                  visibleAssets.filter(
-                    (a) =>
-                      favorites[a.id] ===
-                      (view === "portfolio" ? "gold" : "silver"),
-                  ).length
-                }
+                {view === "portfolio" ? held.length : watched.length}
               </span>
             </button>
           ))}
@@ -253,9 +319,7 @@ export function App() {
             >
               <Icon name={c.icon} size={21} />
               <span>{c.short}</span>
-              <span className="rail-count">
-                {visibleAssets.filter((a) => a.category === c.id).length}
-              </span>
+              <span className="rail-count">{counts.get(c.id) ?? 0}</span>
             </button>
           ))}
         </nav>
@@ -287,108 +351,115 @@ export function App() {
             </div>
           </aside>
         ) : category === "strategy" ? (
-          <StrategyLibrary store={strategies} />
+          <Suspense fallback={null}>
+            <StrategyLibrary store={strategies} />
+          </Suspense>
         ) : (
           <AssetLibrary
             favorites={favorites}
+            portfolioAssetIds={portfolioAssetIds}
             onToggleFavorite={toggleFavorite}
-            assets={visibleAssets}
+            assets={
+              category === "portfolio" ? portfolioCatalogue : visibleAssets
+            }
             category={category}
             selected={id}
             loading={loading}
+            showLoading={showLoading}
             error={error}
-            onAdd={() => setAdding(true)}
+            onPrepareAsset={prepareAsset}
+            onAdd={open}
             onRetry={refresh}
           />
         )}
         <main className="main-workspace">
-          {favoriteError && (
+          {(favoriteError || quantityError) && (
             <p role="alert" className="error">
-              {favoriteError}
+              {favoriteError || quantityError}
             </p>
           )}
           {category === "simulation" ? (
-            <SimulationPanel
-              strategies={strategies.strategies}
-              key={simulationScenario}
-              watchlistIds={visibleAssets
-                .filter((a) => favorites[a.id] === "silver")
-                .map((a) => a.id)}
-              scenarios={simulationScenarios}
-              scenario={simulationScenario}
-              assets={visibleAssets}
-              portfolioIds={visibleAssets
-                .filter((a) => favorites[a.id] === "gold")
-                .map((a) => a.id)}
-              quantities={quantities}
-            />
+            <Suspense key="SimulationPanel" fallback={null}>
+              <SimulationPanel
+                strategies={strategies.strategies}
+                key={simulationScenario}
+                watchlistIds={watched.map((a) => a.id)}
+                scenarios={simulationScenarios}
+                scenario={simulationScenario}
+                assets={portfolioCatalogue}
+                portfolioIds={[...portfolioAssetIds]}
+                quantities={quantities}
+              />
+            </Suspense>
           ) : category === "strategy" && !selected ? (
-            <StrategyWorkspace
-              store={strategies}
-              eligibleAssetIds={visibleAssets
-                .filter(
-                  (a) =>
-                    favorites[a.id] === "silver" || favorites[a.id] === "gold",
-                )
-                .map((a) => a.id)}
-              assets={visibleAssets}
-              onImport={() => setAdding(true)}
-            />
+            <Suspense key="StrategyWorkspace" fallback={null}>
+              <StrategyWorkspace
+                store={strategies}
+                eligibleAssetIds={tracked.map((a) => a.id)}
+                assets={visibleAssets}
+                onImport={open}
+              />
+            </Suspense>
           ) : selected ? (
-            <AssetDetail
-              key={selected.id}
-              asset={selected}
-              assets={visibleAssets}
-              favorite={favorites[selected.id]}
-              onToggleFavorite={() => toggleFavorite(selected.id)}
-              onRemove={() => removeAsset(selected.id)}
-            />
-          ) : category === "watchlist" ? (
-            <WatchlistPanel
-              assets={visibleAssets.filter((a) => favorites[a.id] === "silver")}
-            />
-          ) : category === "portfolio" ? (
+            <Suspense key="AssetDetail" fallback={null}>
+              <AssetDetail
+                key={selected.id}
+                asset={selected}
+                assets={visibleAssets}
+                favorite={favorites[selected.id]}
+                onToggleFavorite={() => toggleFavorite(selected.id)}
+                onRemove={() => removeAsset(selected.id)}
+              />
+            </Suspense>
+          ) : !id && category === "watchlist" ? (
+            <WatchlistPanel assets={watched} />
+          ) : !id && category === "portfolio" ? (
             <PortfolioPanel
               validationAssets={visibleAssets}
-              recommendationAssets={visibleAssets.filter(
-                (a) =>
-                  favorites[a.id] === "gold" || favorites[a.id] === "silver",
-              )}
-              assets={visibleAssets
-                .filter((a) => favorites[a.id] === "gold")
-                .sort(
-                  (a, b) =>
-                    categories.findIndex((c) => c.id === a.category) -
-                    categories.findIndex((c) => c.id === b.category),
-                )}
+              assets={held}
               quantities={quantities}
               onQuantity={updateQuantity}
+              missingPositions={loading ? [] : missingPositions}
+              journal={{
+                state: journal,
+                assets: portfolioCatalogue,
+                recordTrade,
+                recordAverageCost,
+              }}
             />
           ) : (
-            <div className="workspace-empty">
+            <div className="workspace-empty" aria-busy={loading}>
               <Icon name="layers" size={36} />
               <h1>
                 {loading
-                  ? "Chargement des marchés…"
+                  ? showLoading
+                    ? "Chargement des marchés…"
+                    : null
                   : "Votre espace de recherche"}
               </h1>
-              <p>
-                {error ||
-                  "Choisissez un actif dans la bibliothèque pour consulter son historique."}
-              </p>
-              <button className="secondary-button" onClick={refresh}>
-                Actualiser
-              </button>
+              {!loading && !error && (
+                <>
+                  <p>
+                    Choisissez un actif dans la bibliothèque pour consulter son
+                    historique.
+                  </p>
+                  <button className="secondary-button" onClick={refresh}>
+                    Actualiser
+                  </button>
+                </>
+              )}
             </div>
           )}
         </main>
       </div>
       {adding && (
-        <ImportDialog
-          close={close}
-          onImported={imported}
-          removedAssets={removedAssets}
-        />
+        <Suspense fallback={null}>
+          <ImportDialog
+            close={close}
+            onImported={imported}
+            removedAssets={removedAssets}
+          />
+        </Suspense>
       )}
     </div>
   );

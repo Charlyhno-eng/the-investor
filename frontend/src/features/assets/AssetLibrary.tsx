@@ -1,5 +1,5 @@
 import { sectorInfo, currencyCountry } from "../../lib/sectors";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { stockCountry } from "../../lib/countries";
 import { Icon } from "../../components/Icon";
@@ -12,36 +12,61 @@ import {
   favoriteRank,
   type Favorites,
 } from "../../lib/favorites";
-export function AssetLibrary({
+function searchKey(value: string) {
+  return value
+    .trim()
+    .toLocaleLowerCase("fr")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+
+export const AssetLibrary = memo(function AssetLibrary({
   assets,
   favorites,
+  portfolioAssetIds,
   onToggleFavorite,
   category,
   selected,
   loading,
+  showLoading,
   error,
+  onPrepareAsset,
   onAdd,
   onRetry,
 }: {
   assets: Asset[];
   category: Category | Library;
   favorites: Favorites;
+  portfolioAssetIds: ReadonlySet<string>;
   onToggleFavorite: (id: string) => void;
   selected?: string;
   loading: boolean;
+  showLoading: boolean;
   error: string;
+  onPrepareAsset: (asset: Asset) => void;
   onAdd: () => void;
   onRetry: () => void;
 }) {
   const [query, setQuery] = useState("");
   const list = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  useEffect(() => setQuery(""), [category]);
+  const prepareTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(prepareTimer.current), [category]);
+  useEffect(() => {
+    setQuery("");
+    list.current?.scrollTo(0, 0);
+  }, [category]);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (
         event.key === "/" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !document.querySelector("dialog[open]") &&
         !["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) &&
         !target.isContentEditable
       ) {
@@ -52,61 +77,76 @@ export function AssetLibrary({
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
   }, []);
-  const filtered = assets.filter(
-    (a) =>
-      (category === "portfolio"
-        ? favorites[a.id] === "gold"
+  const available = useMemo(() => {
+    const matches = assets.filter((a) =>
+      category === "portfolio"
+        ? portfolioAssetIds.has(a.id)
         : category === "watchlist"
           ? favorites[a.id] === "silver"
-          : a.category === category) &&
-      `${a.name} ${a.id} ${a.country_code ?? ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
-  if (category === "bond")
-    filtered.sort(
-      (a, b) =>
-        (b.last_value ?? -Infinity) - (a.last_value ?? -Infinity) ||
-        a.name.localeCompare(b.name),
+          : a.category === category,
     );
-  if (category !== "bond")
-    filtered.sort(
-      (a, b) => favoriteRank(favorites[b.id]) - favoriteRank(favorites[a.id]),
-    );
-  if (isLibrary(category))
-    filtered.sort(
-      (a, b) =>
-        categories.findIndex((c) => c.id === a.category) -
-        categories.findIndex((c) => c.id === b.category),
-    );
-  const total = assets.filter((a) =>
-    category === "portfolio"
-      ? favorites[a.id] === "gold"
-      : category === "watchlist"
-        ? favorites[a.id] === "silver"
-        : a.category === category,
-  ).length;
+    if (category === "bond")
+      matches.sort(
+        (a, b) =>
+          (b.last_value ?? -Infinity) - (a.last_value ?? -Infinity) ||
+          a.name.localeCompare(b.name),
+      );
+    else
+      matches.sort(
+        (a, b) => favoriteRank(favorites[b.id]) - favoriteRank(favorites[a.id]),
+      );
+    if (isLibrary(category))
+      matches.sort(
+        (a, b) =>
+          categories.findIndex((c) => c.id === a.category) -
+          categories.findIndex((c) => c.id === b.category),
+      );
+    return matches.map((asset) => ({
+      asset,
+      searchText: searchKey(
+        `${asset.name} ${asset.id} ${asset.country_code ?? ""}`,
+      ),
+    }));
+  }, [assets, category, favorites, portfolioAssetIds]);
+  const filtered = useMemo(() => {
+    const term = searchKey(query);
+    return available
+      .filter(({ searchText }) => searchText.includes(term))
+      .map(({ asset }) => asset);
+  }, [available, query]);
+  useEffect(() => {
+    const viewport = list.current;
+    const active = viewport?.querySelector('[aria-current="page"]');
+    if (!viewport || !active) return;
+    const frame = viewport.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.left < frame.left || item.right > frame.right)
+      viewport.scrollLeft += item.left - frame.left;
+    if (item.top < frame.top || item.bottom > frame.bottom)
+      viewport.scrollTop += item.top - frame.top;
+  }, [selected, loading, category]);
+
   return (
     <aside className="asset-library">
       <div className="library-heading">
-        <span className="eyebrow">BIBLIOTHÈQUE</span>
+        <h2>
+          {isLibrary(category)
+            ? category === "portfolio"
+              ? "Portfolio"
+              : "Watchlist"
+            : categories.find((c) => c.id === category)?.name}
+          <span>{available.length}</span>
+        </h2>
         <button
           className="icon-button"
           onClick={onAdd}
           aria-label="Ajouter une action"
+          title="Ajouter une action"
         >
           <Icon name="plus" size={16} />
         </button>
       </div>
-      <h2>
-        {isLibrary(category)
-          ? category === "portfolio"
-            ? "Portfolio"
-            : "Watchlist"
-          : categories.find((c) => c.id === category)?.name}
-        <span>{total}</span>
-      </h2>
-      {category === "portfolio" && (
+      {category === "portfolio" && selected && (
         <Link className="portfolio-overview-link" to="/markets/portfolio">
           Vue d’ensemble du Portfolio
         </Link>
@@ -115,6 +155,7 @@ export function AssetLibrary({
         <Icon name="search" size={15} />
         <input
           ref={search}
+          autoComplete="off"
           aria-label="Rechercher un actif local"
           placeholder="Rechercher un actif"
           value={query}
@@ -143,6 +184,17 @@ export function AssetLibrary({
                 }
                 to={`/assets/${a.id}${isLibrary(category) ? `?library=${category}` : ""}`}
                 aria-current={selected === a.id ? "page" : undefined}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "touch") return;
+                  clearTimeout(prepareTimer.current);
+                  prepareTimer.current = setTimeout(
+                    () => onPrepareAsset(a),
+                    80,
+                  );
+                }}
+                onPointerLeave={() => clearTimeout(prepareTimer.current)}
+                onPointerDown={() => onPrepareAsset(a)}
+                onFocus={() => onPrepareAsset(a)}
               >
                 <span
                   className={`list-symbol ${a.category}`}
@@ -207,7 +259,7 @@ export function AssetLibrary({
             </div>
           </Fragment>
         ))}
-        {loading && (
+        {showLoading && (
           <div className="library-empty" role="status">
             <span className="spinner" />
             Chargement…
@@ -224,21 +276,20 @@ export function AssetLibrary({
         {!loading && !error && !filtered.length && (
           <div className="library-empty">
             <Icon name={category === "stock" ? "stock" : "search"} size={28} />
-            <strong>
-              {query ? "Aucun résultat" : "Votre sélection commence ici"}
-            </strong>
-            <p>
-              {query
-                ? "Essayez un autre nom ou symbole."
-                : isLibrary(category)
+            {query.trim() ? (
+              <strong>Aucun résultat</strong>
+            ) : (
+              <p>
+                {isLibrary(category)
                   ? category === "portfolio"
                     ? "Une étoile or indique un actif détenu."
                     : "Une étoile argent place un actif dans votre watchlist."
                   : category === "stock"
                     ? "Ajoutez les actions que vous souhaitez suivre."
                     : "Lancez le worker pour importer les historiques."}
-            </p>
-            {category === "stock" && !query && (
+              </p>
+            )}
+            {category === "stock" && !query.trim() && (
               <button className="secondary-button" onClick={onAdd}>
                 <Icon name="plus" size={14} />
                 Ajouter une action
@@ -249,4 +300,4 @@ export function AssetLibrary({
       </nav>
     </aside>
   );
-}
+});

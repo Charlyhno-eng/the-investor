@@ -28,16 +28,14 @@ test("stock chart automatically reinvests dividends without a toggle", async ({
   await expect(page.locator(".asset-subtitle")).toContainText(
     "dividendes réinvestis",
   );
-  expect(requests.at(-1)!.searchParams.get("reinvest")).toBe("true");
+  expect(requests.map((url) => url.searchParams.get("reinvest"))).toEqual([
+    "true",
+  ]);
   await page.getByRole("tab", { name: "Régression", exact: true }).click();
-  await expect
-    .poll(() => requests.at(-1)!.searchParams.get("reinvest"))
-    .toBe("true");
+  await expect(
+    page.getByRole("region", { name: "Retour à la tendance", exact: true }),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Vue du marché", exact: true }).click();
   await expect(page.locator(".quote-change")).toContainText("+10 %");
-  await page.getByRole("button", { name: "Comparer au S&P 500" }).click();
-  await expect(
-    page.getByRole("region", { name: "Comparaison au S&P 500", exact: true }),
-  ).toContainText("sans double comptage");
-  await expect(button).toHaveCount(0);
+  expect(requests).toHaveLength(1);
 });

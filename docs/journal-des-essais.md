@@ -5,9 +5,17 @@ utilise désormais Amundi PEA S&P500 UCITS ETF Acc (PSP5.PA, FR0011871128),
 avec 0,12 % de frais par transaction pour la stratégie S&P. Les résultats
 ESE à 0,5 % ci-dessous sont des archives de recherche.
 
-Dernière mise à jour le **3 décembre 2026**.
+Dernière mise à jour le **4 décembre 2026**.
 
 Ce document rassemble les recherches disponibles dans le projet, leurs résultats favorables et défavorables, les décisions prises et les liens vers les rapports reproductibles. Il sert de point d’entrée ; les rapports détaillés conservent les paramètres, périodes, critères et contre-exemples de chaque campagne. Les chiffres ne sont pas recalculés à l’occasion de cette synthèse.
+
+## Rotation momentum sur les actions · 4 décembre 2026
+
+La règle trimestrielle du tiers supérieur sur le rendement EUR 12–1 mois est
+disponible dans la validation des stratégies personnelles à la demande de
+l’utilisateur. Sur onze actions, elle devance l’équipondération en 2016–2021
+mais lui cède sur 2021–2024 et 2024–2026 aux deux niveaux de frais. Elle échoue
+au critère fixé pour l’essai. [Protocole, résultats et reproduction](momentum-rotation-study.md).
 
 ## Audit des rendements annoncés sur Coca-Cola / PepsiCo · 3 décembre 2026
 

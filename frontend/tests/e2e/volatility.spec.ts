@@ -2,20 +2,16 @@ import { test, expect, type Page } from "@playwright/test";
 import { mockApi, stock } from "./fixtures";
 import type { RiskResult } from "../../src/features/volatility/types";
 
-function model(rates = false, portfolio = false): RiskResult {
+function model(portfolio = false): RiskResult {
   const points: RiskResult["points"] = [
-    ...(rates
-      ? []
-      : [
-          {
-            id: "yf-test",
-            name: "Airbus SE",
-            kind: "asset" as const,
-            return: 19.8,
-            volatility: 27.2,
-            sharpe: 0.73,
-          },
-        ]),
+    {
+      id: "yf-test",
+      name: "Airbus SE",
+      kind: "asset",
+      return: 19.8,
+      volatility: 27.2,
+      sharpe: 0.73,
+    },
     ...(portfolio
       ? [
           {
@@ -51,27 +47,15 @@ function model(rates = false, portfolio = false): RiskResult {
     start: "2023-11-07",
     end: "2026-11-06",
     points,
-    frontier: rates ? [] : curve,
-    lower_frontier: rates
-      ? []
-      : [
-          { return: 19.45, volatility: 15.5, sharpe: null },
-          { return: 19.4, volatility: 16.6, sharpe: null },
-        ],
-    frontier_assets: rates
-      ? []
-      : portfolio
-        ? ["yf-test", "yf-btc-usd"]
-        : ["yf-test", "sp500"],
-    excluded: rates
-      ? [
-          {
-            id: "bond-fr",
-            name: "France",
-            reason: "Taux souverain : aucun prix obligataire.",
-          },
-        ]
-      : [],
+    frontier: curve,
+    lower_frontier: [
+      { return: 19.45, volatility: 15.5, sharpe: null },
+      { return: 19.4, volatility: 16.6, sharpe: null },
+    ],
+    frontier_assets: portfolio
+      ? ["yf-test", "yf-btc-usd"]
+      : ["yf-test", "sp500"],
+    excluded: [],
   };
 }
 async function assertCleanChart(page: Page, count: number, portfolio = false) {
@@ -113,7 +97,7 @@ async function assertCleanChart(page: Page, count: number, portfolio = false) {
     ),
   ).toBeTruthy();
 }
-for (const id of ["yf-test", "yf-btc-usd", "wb-gold", "bond-fr"]) {
+for (const id of ["yf-test", "yf-btc-usd", "wb-gold"]) {
   test(`Markowitz chart has only real points for ${id}`, async ({
     page,
   }, testInfo) => {
@@ -123,31 +107,25 @@ for (const id of ["yf-test", "yf-btc-usd", "wb-gold", "bond-fr"]) {
     const requests: string[] = [];
     await page.route("**/api/assets/*/volatility?*", (r) => {
       requests.push(r.request().url());
-      return r.fulfill({ json: model(id === "bond-fr") });
+      return r.fulfill({ json: model() });
     });
     await page.goto(`/assets/${id}`);
     await page
       .getByRole("tab", { name: "Frontières d’efficience", exact: true })
       .click();
-    await assertCleanChart(page, id === "bond-fr" ? 1 : 2);
-    if (id === "bond-fr")
-      await expect(page.locator(".vol-exclusions")).toContainText(
-        "aucun prix obligataire",
-      );
-    else {
-      await expect(page.locator(".risk-frontier")).toBeVisible();
-      const point = page.locator('.risk-marker[data-kind="asset"]').first();
-      await point.focus();
-      await expect(page.getByRole("tooltip")).toContainText("Airbus SE");
-      await point.press("Escape");
-      await expect(page.locator(".risk-tooltip")).toHaveCount(0);
-      // Similar returns must use a tight y range instead of flattening against zero.
-      const ticks = await page.locator(".risk-grid text").allTextContents();
-      expect(ticks).not.toContain("0 %");
-    }
+    await assertCleanChart(page, 2);
+    await expect(page.locator(".risk-frontier")).toBeVisible();
+    const point = page.locator('.risk-marker[data-kind="asset"]').first();
+    await point.focus();
+    await expect(page.getByRole("tooltip")).toContainText("Airbus SE");
+    await point.press("Escape");
+    await expect(page.locator(".risk-tooltip")).toHaveCount(0);
+    // Similar returns must use a tight y range instead of flattening against zero.
+    const ticks = await page.locator(".risk-grid text").allTextContents();
+    expect(ticks).not.toContain("0 %");
     await page.getByRole("button", { name: "5A", exact: true }).click();
     await expect.poll(() => requests.at(-1)).toContain("years=5");
-    await assertCleanChart(page, id === "bond-fr" ? 1 : 2);
+    await assertCleanChart(page, 2);
     if (id === "yf-test")
       await page
         .locator(".vol-panel")
@@ -181,7 +159,7 @@ test("portfolio shows two stars and feasible allocations, and keeps the selected
     bodies.push(r.request().postDataJSON());
     return r.fulfill({
       json: {
-        ...model(false, true),
+        ...model(true),
         portfolio_point: {
           id: "current-portfolio",
           name: "Portefeuille actuel",
@@ -205,6 +183,7 @@ test("portfolio shows two stars and feasible allocations, and keeps the selected
     });
   });
   await page.goto("/markets/portfolio");
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page
     .getByRole("tab", { name: "Frontières d’efficience", exact: true })
     .click();
@@ -266,6 +245,7 @@ test("portfolio shows two stars and feasible allocations, and keeps the selected
   ).toEqual(quantities);
   await assertCleanChart(page, 2, true);
   await page.getByRole("tab", { name: "Positions", exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page
     .getByRole("tab", { name: "Frontières d’efficience", exact: true })
     .click();
@@ -278,16 +258,15 @@ test("portfolio shows two stars and feasible allocations, and keeps the selected
 
 test("pending references, retry and insufficient sample", async ({ page }) => {
   await mockApi(page);
-  let n = 0;
+  let state: "pending" | "error" | "insufficient" | "ready" = "pending";
   await page.route("**/api/assets/*/volatility?*", (r) => {
-    n++;
-    if (n === 1) return r.fulfill({ json: { status: "pending" } });
-    if (n === 2)
+    if (state === "pending") return r.fulfill({ json: { status: "pending" } });
+    if (state === "error")
       return r.fulfill({
         status: 503,
         json: { detail: "Référence temporairement indisponible" },
       });
-    if (n === 3)
+    if (state === "insufficient")
       return r.fulfill({
         json: {
           status: "insufficient",
@@ -301,11 +280,14 @@ test("pending references, retry and insufficient sample", async ({ page }) => {
     .getByRole("tab", { name: "Frontières d’efficience", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("S&P 500");
+  state = "error";
   await expect(page.getByRole("alert")).toContainText(
     "temporairement indisponible",
   );
+  state = "insufficient";
   await page.getByRole("button", { name: "Réessayer" }).click();
   await expect(page.getByRole("status")).toContainText("21 variations");
+  state = "ready";
   await page.getByRole("button", { name: "5A", exact: true }).click();
   await assertCleanChart(page, 2);
 });

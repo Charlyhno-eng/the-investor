@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from investor import db
 from investor.api import app
 from investor.imports import service
+from investor.imports.catalog import GEORGIAN_LARI, GEORGIAN_LARI_SOURCE
 from investor.imports.refresh import schedule_refreshes
 
 
@@ -31,7 +32,9 @@ def stock():
 
 def expire():
     with db.connect() as c:
-        c.execute("UPDATE imports SET completed_at='2000-01-01T00:00:00Z'")
+        c.execute(
+            "UPDATE imports SET completed_at='2000-01-01T00:00:00Z' WHERE source='yahoo:TEST'"
+        )
         c.execute("UPDATE import_jobs SET updated_at='2000-01-01T00:00:00Z'")
 
 
@@ -42,6 +45,11 @@ def jobs():
 
 def test_refresh_deduplicates_backs_off_and_retries(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO imports VALUES (?,strftime('%Y-%m-%dT%H:%M:%SZ','now'),1)",
+            (GEORGIAN_LARI_SOURCE,),
+        )
     stock()
     schedule_refreshes()
     assert not jobs()  # A successful recent check also covers closed markets.
@@ -112,6 +120,7 @@ def test_scheduler_includes_commodities_bonds_and_references(tmp_path, monkeypat
         (symbol, "commodity"),
         ("FR", "sovereign"),
         ("BTC-USD", "crypto"),
+        (GEORGIAN_LARI, "currency"),
     }
     # BTC's reference job must still be scheduled after its asset job completes.
     with db.connect() as c:

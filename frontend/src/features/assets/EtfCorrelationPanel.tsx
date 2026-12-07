@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { post } from "../../lib/api";
 import type { Asset } from "../../lib/types";
+import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 import { CorrelationPanel } from "../portfolio/CorrelationPanel";
 import type { PortfolioResult } from "../portfolio/types";
 
@@ -15,6 +16,7 @@ export function EtfCorrelationPanel({
   const [correlation, setCorrelation] =
     useState<PortfolioResult["correlation"]>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useLoadingIndicator(loading);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   // Preserve the list order, with the selected ETF first on both matrix axes.
@@ -83,7 +85,7 @@ export function EtfCorrelationPanel({
         colonne.
       </p>
       {loading ? (
-        <p role="status">Chargement des corrélations des ETF…</p>
+        showLoading && <p role="status">Chargement des corrélations des ETF…</p>
       ) : error ? (
         <>
           <p className="error" role="alert">

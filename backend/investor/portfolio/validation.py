@@ -1,7 +1,7 @@
 """Chronological allocation validation; signals at t, execution at t+1 close."""
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from datetime import date
 from typing import Literal
 
@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from investor.assets.momentum import months_before
 from investor.db import connect
-from investor.portfolio import etf_switch, psp5_agreement
+from investor.portfolio import etf_switch, momentum_rotation, psp5_agreement
 from investor.portfolio.performance import optimize_weights
 from investor.portfolio.research import residual_diagnostics, shrunk_covariance
 from investor.portfolio.reversion import regression_z, reversion_exits, reversion_orders
@@ -19,7 +19,7 @@ from investor.portfolio.risk_parity import risk_contributions as measured_risk
 from investor.portfolio.risk_parity import risk_parity_weights
 from investor.portfolio.statistics import curve_metrics, factor_regression
 from investor.portfolio.validation_history import align, history_notices, maturities
-from investor.portfolio.volatility import load_histories, observations
+from investor.portfolio.volatility import load_histories
 
 
 class ValidationRequest(BaseModel):
@@ -29,6 +29,7 @@ class ValidationRequest(BaseModel):
         "mean_reversion",
         "correlation",
         "risk_parity",
+        "momentum_rotation",
         "etf_switch",
         "psp5_downside",
     ] = "volatility"
@@ -124,7 +125,15 @@ def validation_data(
         update={"fee_rate": request.fee_rate + request.spread_bps / 20000}
     )
     downside = request.mode == "psp5_downside"
+    rotation = request.mode == "momentum_rotation"
     assets = [dict(a) for a in assets]
+    if rotation and any(
+        a.get("category") != "stock" or a.get("frequency") != "daily" for a in assets
+    ):
+        return {
+            "status": "insufficient",
+            "message": "La rotation momentum exige des actions à historique quotidien.",
+        }
     if not benchmark:
         return {
             "status": "insufficient",
@@ -168,11 +177,15 @@ def validation_data(
     training_months = (
         etf_switch.REGRESSION_MONTHS if request.mode == "etf_switch" else 36
     )
+    if rotation:
+        training_months = momentum_rotation.LOOKBACK_MONTHS
     min_observations = (
         etf_switch.MIN_OBSERVATIONS if request.mode == "etf_switch" else 501
     )
     training_duration = (
-        f"{training_months} mois" if request.mode == "etf_switch" else "trois ans"
+        f"{training_months} mois"
+        if rotation or request.mode == "etf_switch"
+        else "trois ans"
     )
     earliest = months_before(dates[0], -training_months)
     requested = request.start_date or months_before(dates[-1], request.years * 12)
@@ -237,13 +250,15 @@ def validation_data(
             for a in assets
         ]
     )
-    matured = (
-        (np.arange(len(days))[:, None] >= psp5_agreement.WINDOW)
-        if downside
-        else maturities(
+    if rotation:
+        rotation_quotes = [sorted(h) for h in histories]
+        rotation_ids = [a["id"] for a in assets]
+    elif downside:
+        matured = np.arange(len(days))[:, None] >= psp5_agreement.WINDOW
+    else:
+        matured = maturities(
             histories, days, months=training_months, min_observations=min_observations
         )
-    )
     scale = request.initial_capital / 100
     instruments = [
         *[dict(a) for a in assets],
@@ -476,8 +491,17 @@ def validation_data(
             finish(days[i], True)  # End the preceding holding period BEFORE trading.
             signal = events[i]
             lower = bisect_left(dates, months_before(dates[signal], training_months))
+            train_end = signal
             if downside:
                 lower = signal - psp5_agreement.WINDOW
+            elif rotation:
+                train_end = (
+                    bisect_right(
+                        dates,
+                        months_before(dates[signal], momentum_rotation.SKIP_MONTHS),
+                    )
+                    - 1
+                )
             elif (
                 signal - lower < min_observations - 1
                 or (dates[lower] - months_before(dates[signal], training_months)).days
@@ -487,13 +511,22 @@ def validation_data(
                     "status": "insufficient",
                     "message": f"{training_months} mois et au moins {min_observations - 1} variations communes sont nécessaires au {days[signal]}.",
                 }
-            training = prices[lower + 1 : signal + 1] / prices[lower:signal] - 1
-            eligible = matured[signal] & tradable[signal] & tradable[i]
+            training = prices[lower + 1 : train_end + 1] / prices[lower:train_end] - 1
+            tradable_pair = tradable[signal] & tradable[i]
+            eligible = tradable_pair if rotation else matured[signal] & tradable_pair
             if request.mode == "etf_switch":
                 eligible = tradable[signal] & tradable[i] & matured[signal, 0]
             try:
                 target = np.zeros(count)
-                if request.mode in ("mean_reversion", "etf_switch", "psp5_downside"):
+                if rotation:
+                    target, eligible, momentum_scores = momentum_rotation.rank(
+                        histories,
+                        rotation_quotes,
+                        rotation_ids,
+                        dates[signal],
+                        tradable[signal],
+                    )
+                elif request.mode in ("mean_reversion", "etf_switch", "psp5_downside"):
                     target = signal_values / signal_total
                 elif np.any(eligible):
                     subset = current[eligible]
@@ -541,7 +574,7 @@ def validation_data(
                 "signal": days[signal],
                 "execution": days[i],
                 "train_start": days[lower],
-                "train_end": days[signal],
+                "train_end": days[train_end],
                 "observations": len(training),
                 "weights": (
                     signal_values / signal_total
@@ -555,6 +588,8 @@ def validation_data(
                 "costs": {},
                 "turnover": {},
             }
+            if rotation:
+                active["momentum_scores"] = momentum_scores
             for key in keys:
                 if key == "strategy" and request.mode in (
                     "mean_reversion",
@@ -572,7 +607,7 @@ def validation_data(
                     else np.ones(1)
                     if key == "benchmark"
                     else eligible.astype(float) / max(1, int(eligible.sum()))
-                    if key == "eligible_equal"
+                    if key == "eligible_equal" or (rotation and key == "equal")
                     else (tradable[signal] & tradable[i]).astype(float) / count
                 )
                 if key == "strategy" and (
@@ -624,7 +659,9 @@ def validation_data(
                     volume = float(np.abs(values - previous).sum())
                     cost = volume * request.fee_rate
                     remaining = float(previous.sum() + cash - values.sum() - cost)
-                    if key == "strategy":
+                    if key == "strategy" or (
+                        rotation and key in ("equal", "eligible_equal")
+                    ):
                         values, remaining, cost = invest_remainder(
                             values,
                             previous,
@@ -642,7 +679,11 @@ def validation_data(
                 if key == "strategy" and risk_covariance is not None:
                     active["risk_contributions_execution"] = actual_risk()
                 costs[key] += cost
-                if not folds:
+                if not folds or (
+                    rotation
+                    and key in ("strategy", "equal", "eligible_equal")
+                    and initial_turnover[key] == 0
+                ):
                     initial_turnover[key] += turnover
                 else:
                     turnovers[key] += turnover
@@ -868,6 +909,13 @@ def validation_data(
         snapshots[i] = (books["strategy"][0].copy(), books["strategy"][1])
         equity.append({"time": days[i], **wealths()})
     finish(days[-1], False)
+    if rotation and not any(
+        score is not None for fold in folds for score in fold["momentum_scores"]
+    ):
+        return {
+            "status": "insufficient",
+            "message": "Aucune action ne dispose des cours nécessaires au classement momentum sur cette période.",
+        }
     elapsed = (dates[-1] - dates[first]).days / 365.25
     curves = {key: np.array([p[key] for p in equity]) for key in keys}
     if any(not np.all(np.isfinite(c)) or np.any(c <= 0) for c in curves.values()):
@@ -1051,6 +1099,15 @@ def portfolio_validation(request):
             if asset is None:
                 raise HTTPException(404, f"Actif introuvable : {identifier}")
             if (
+                request.mode == "momentum_rotation"
+                and identifier in request.asset_ids
+                and (asset["category"] != "stock" or asset["metric"] != "price")
+            ):
+                raise HTTPException(
+                    422,
+                    f"{asset['name']} : la rotation momentum exige des actions cotées.",
+                )
+            if (
                 request.mode != "mean_reversion"
                 or identifier == request.benchmark_asset_id
             ) and (
@@ -1070,14 +1127,14 @@ def portfolio_validation(request):
         )
         if loaded is None:
             return {"status": "pending"}
-        histories, benchmark = loaded
+        histories, benchmark, native_histories = loaded
         histories = [
             h if a["metric"] == "price" else {}
             for a, h in zip(assets, histories, strict=True)
         ]
         signal_histories = [
-            observations(connection, a) if a["metric"] == "price" else {}
-            for a in assets[: len(request.asset_ids)]
+            native if asset["metric"] == "price" else {}
+            for asset, native in zip(assets, native_histories, strict=True)
         ]
         if request.benchmark_asset_id:
             benchmark = histories[ids.index(request.benchmark_asset_id)]
@@ -1092,10 +1149,9 @@ def portfolio_validation(request):
             execution_histories, cash_distributions = [], []
             # Convert raw closes and dividend payments with the same historical FX.
             for j, a in enumerate(assets):
-                native = observations(connection, a)
                 fx = {
                     d: histories[j][d] / value
-                    for d, value in native.items()
+                    for d, value in native_histories[j].items()
                     if d in histories[j]
                 }
                 raw = {
@@ -1137,7 +1193,7 @@ def portfolio_validation(request):
             histories[: len(request.asset_ids)],
             benchmark,
             request,
-            signal_histories=signal_histories,
+            signal_histories=signal_histories[: len(request.asset_ids)],
             execution_histories=execution_histories,
             cash_distributions=cash_distributions,
             benchmark_asset=benchmark_asset,

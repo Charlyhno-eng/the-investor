@@ -1,6 +1,25 @@
 """Shared risk and return conventions for portfolios and individual assets."""
 
+from contextlib import contextmanager
+from threading import Lock
+
 import numpy as np
+from threadpoolctl import ThreadpoolController
+
+_blas_lock = Lock()
+_blas_controller = None
+
+
+@contextmanager
+def single_threaded_blas():
+    # BLAS limits are process-wide. Reuse library discovery across solves and
+    # restore the limit before another solve can change it.
+    global _blas_controller
+    with _blas_lock:
+        if _blas_controller is None:
+            _blas_controller = ThreadpoolController()
+        with _blas_controller.limit(limits=1, user_api="blas"):
+            yield
 
 
 def factor_regression(returns, factor_returns, periods):

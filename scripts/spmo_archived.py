@@ -213,18 +213,3 @@ def rule_label(rule):
     window, floor, *second = rule
     windows = f"{window}/{second[0]}" if second else str(window)
     return f"SPMO · MM {windows} · plancher {floor:.0%}"
-
-
-def monthly_signal(days, prices):
-    month = days[-1][:7]
-    at = int(np.searchsorted(days, month))
-    if at < BASE[0] - 1:
-        raise ValueError("Historique insuffisant pour calculer la moyenne mobile.")
-    average = float(prices[at - BASE[0] + 1 : at + 1, 0].mean())
-    return dict(
-        day=days[at],
-        execution=days[at + 1] if at + 1 < len(days) else None,
-        target=1.0 if prices[at, 0] > average else BASE[1],
-        average=average,
-        psp5=float(prices[at, 0]),
-    )

@@ -48,15 +48,15 @@ def prediction_history(request: PortfolioRequest):
                 if latest
                 else "0001-01-01"
             )
-            history = {
-                row["date"]: row["value"]
+            points = [
+                {"time": row["date"], "value": row["value"]}
                 for row in connection.execute(
                     "SELECT date,value FROM observations WHERE asset_id=? AND date>=? ORDER BY date",
                     (asset["id"], cutoff),
                 )
                 if math.isfinite(row["value"]) and row["value"] > 0
-            }
-            if not history:
+            ]
+            if not points:
                 return insufficient("Historique indisponible : " + asset["name"] + ".")
             series.append(
                 {
@@ -65,9 +65,7 @@ def prediction_history(request: PortfolioRequest):
                     "crypto": asset["category"] == "crypto",
                     "value": position["value"],
                     "price_date": position["date"],
-                    "points": [
-                        {"time": d, "value": v} for d, v in sorted(history.items())
-                    ],
+                    "points": points,
                 }
             )
     return {

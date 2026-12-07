@@ -193,11 +193,6 @@ function JointProjection({ model }: { model: Projection }) {
           </strong>
         </div>
       </div>
-      <p className="fine-print">
-        Quantités et taux de change constants. Simulations conjointes des
-        actifs, dépendances historiques estimées ; probabilités conditionnelles
-        au modèle.
-      </p>
       {short.length > 0 && (
         <p role="status">
           Historique trop court pour GARCH : {short.join(", ")}. Modèle

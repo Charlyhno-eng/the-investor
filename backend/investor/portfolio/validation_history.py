@@ -19,23 +19,29 @@ def align(history, days):
     return values
 
 
-def _mature(quotes, day, months=36, min_observations=501):
+def _mature(quotes, day, cutoff, lower, min_observations):
     if not quotes:
         return False
-    lower = months_before(date.fromisoformat(day), months).isoformat()
     left, right = bisect_left(quotes, lower), bisect_right(quotes, day)
     return (
         right - left >= min_observations
         and quotes[0] <= lower
-        and (date.fromisoformat(quotes[left]) - date.fromisoformat(lower)).days <= 7
+        and (date.fromisoformat(quotes[left]) - cutoff).days <= 7
     )
 
 
 def maturities(histories, days, *, months=36, min_observations=501):
     """Precompute eligibility with sorted histories, avoiding repeated full scans."""
+    calendar = []
+    for day in days:
+        cutoff = months_before(date.fromisoformat(day), months)
+        calendar.append((day, cutoff, cutoff.isoformat()))
     return np.column_stack(
         [
-            [_mature(quotes, day, months, min_observations) for day in days]
+            [
+                _mature(quotes, day, cutoff, lower, min_observations)
+                for day, cutoff, lower in calendar
+            ]
             for quotes in (sorted(h) for h in histories)
         ]
     )

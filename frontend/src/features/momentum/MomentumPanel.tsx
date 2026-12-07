@@ -12,6 +12,7 @@ import { HistoryChart } from "../../components/HistoryChart";
 import { api } from "../../lib/api";
 import { date, number, percent } from "../../lib/format";
 import type { Asset } from "../../lib/types";
+import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 
 type Horizon = {
   months: number;
@@ -55,6 +56,7 @@ export function MomentumPanel({
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const showLoading = useLoadingIndicator(loading);
   const benchmarks = assets.filter(
     (item) =>
       item.category === (isCrypto ? "crypto" : "etf") &&
@@ -110,15 +112,11 @@ export function MomentumPanel({
     historyRevision,
   ]);
   const total = weights.reduce((a, b) => a + b, 0);
-  const universe = useMemo(
-    () =>
-      result?.status === "ready"
-        ? result.universe.filter((stock) =>
-            assets.some((item) => item.id === stock.id),
-          )
-        : [],
-    [result, assets],
-  );
+  const universe = useMemo(() => {
+    if (result?.status !== "ready") return [];
+    const ids = new Set(assets.map((item) => item.id));
+    return result.universe.filter((stock) => ids.has(stock.id));
+  }, [result, assets]);
   const ranking = useMemo(() => {
     if (result?.status !== "ready" || total <= 0) return [];
     return universe
@@ -236,8 +234,11 @@ export function MomentumPanel({
         </p>
       )}
       {loading && (
-        <div className="chart-placeholder" role="status">
-          Chargement du momentum…
+        <div
+          className="chart-placeholder"
+          role={showLoading ? "status" : undefined}
+        >
+          {showLoading && "Chargement du momentum…"}
         </div>
       )}
       {error && (
@@ -345,7 +346,7 @@ export function MomentumPanel({
                   ].map(([label, explanation]) => (
                     <th key={label}>
                       {label}{" "}
-                      <Tooltip floating question label={label}>
+                      <Tooltip question label={label}>
                         {explanation}
                       </Tooltip>
                     </th>

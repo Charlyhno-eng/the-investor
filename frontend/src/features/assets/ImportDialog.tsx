@@ -144,6 +144,7 @@ export function ImportDialog({
   return (
     <dialog
       ref={dialog}
+      aria-labelledby="stock-import-title"
       onCancel={close}
       onClick={(e) => {
         if (e.target === dialog.current) close();
@@ -156,7 +157,7 @@ export function ImportDialog({
           <Icon name="close" />
         </button>
       </div>
-      <h2>
+      <h2 id="stock-import-title">
         Ajouter une action<span className="accent">.</span>
       </h2>
       <p className="muted">

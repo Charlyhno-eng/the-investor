@@ -5,18 +5,84 @@ import hashlib
 import json
 import logging
 import math
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 
+import httpx
 import yfinance as yf
 
 from investor import db
-from investor.imports.catalog import COMMODITY_FUTURES, CRYPTO, CURRENCIES, ETF
+from investor.imports.catalog import (
+    COMMODITY_FUTURES,
+    CRYPTO,
+    CURRENCIES,
+    ETF,
+    GEORGIAN_LARI,
+    GEORGIAN_LARI_ID,
+    GEORGIAN_LARI_SOURCE,
+)
 
 log = logging.getLogger(__name__)
 
 
+def import_georgian_lari() -> str:
+    # NBG publishes GEL per USD. Use its effective dates and invert the rate.
+    with db.connect() as connection:
+        latest = connection.execute(
+            "SELECT MAX(date) FROM observations WHERE asset_id=?",
+            (GEORGIAN_LARI_ID,),
+        ).fetchone()[0]
+    start = (
+        date.fromisoformat(latest) - timedelta(days=14) if latest else date(2000, 1, 1)
+    )
+    response = httpx.get(
+        "https://api.frankfurter.dev/v2/rates",
+        params={
+            "base": "USD",
+            "quotes": "GEL",
+            "providers": "NBG",
+            "from": start.isoformat(),
+        },
+        timeout=90,
+    )
+    response.raise_for_status()
+    points = []
+    for row in response.json():
+        day = date.fromisoformat(row["date"])
+        rate = float(row["rate"])
+        if (
+            row["base"] != "USD"
+            or row["quote"] != "GEL"
+            or not math.isfinite(rate)
+            or rate <= 0
+        ):
+            raise ValueError("Taux officiel du lari invalide.")
+        if day >= start:
+            points.append((GEORGIAN_LARI_ID, day.isoformat(), 1 / rate))
+    if not points or (not latest and len(points) < 2):
+        raise ValueError("Historique officiel du lari insuffisant.")
+    db.save(
+        [
+            (
+                GEORGIAN_LARI_ID,
+                "Lari géorgien",
+                "currency",
+                "price",
+                "USD",
+                "daily",
+                "nbg",
+                "https://nbg.gov.ge/en/currency-rates",
+            )
+        ],
+        points,
+        GEORGIAN_LARI_SOURCE,
+    )
+    return GEORGIAN_LARI_ID
+
+
 def import_symbol(symbol: str, category: str) -> str:
+    if symbol == GEORGIAN_LARI and category == "currency":
+        return import_georgian_lari()
     if category == "crypto" and symbol not in CRYPTO:
         raise ValueError("Cryptomonnaie absente du catalogue.")
     if category == "commodity" and symbol not in COMMODITY_FUTURES:

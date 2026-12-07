@@ -8,7 +8,7 @@ export function MomentumHeading() {
   return (
     <>
       Momentum{" "}
-      <Tooltip floating label="Score pondéré de Momentum">
+      <Tooltip label="Score pondéré de Momentum">
         Score sur 100 combinant les horizons 36, 12 et 6 mois, dernier mois
         exclu. Les poids et la référence sont ceux choisis dans l’onglet
         Momentum pour chaque catégorie (40 / 35 / 25 ; S&P 500 pour les actions

@@ -241,6 +241,8 @@ for (const library of ["portfolio", "watchlist"]) {
         exact: true,
       })
       .click();
+    if (library === "portfolio")
+      await page.getByText("Liste des positions", { exact: true }).click();
     const table = page.locator(".positions-table");
     await expect(
       table.getByRole("columnheader", { name: /Momentum/ }),
@@ -509,6 +511,8 @@ for (const library of ["portfolio", "watchlist"]) {
       "70 / 100",
     );
     await page.goto(`/markets/${library}`);
+    if (library === "portfolio")
+      await page.getByText("Liste des positions", { exact: true }).click();
     const etfRow = page
       .locator(".positions-table tbody tr")
       .filter({ hasText: "ETF test" });
@@ -538,6 +542,8 @@ for (const library of ["portfolio", "watchlist"]) {
         .locator(".momentum-cell"),
     ).toContainText("65,5 / 100");
     await page.reload();
+    if (library === "portfolio")
+      await page.getByText("Liste des positions", { exact: true }).click();
     await expect(etfRow.locator(".momentum-cell")).toContainText("70 / 100");
     await expect(etfRow.locator(".regression-deviation")).toHaveAttribute(
       "data-z",

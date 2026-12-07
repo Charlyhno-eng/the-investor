@@ -34,6 +34,55 @@ def run(data, **kwargs):
     return validation_data(*data, ValidationRequest(asset_ids=["a", "b"], **kwargs))
 
 
+def test_momentum_rotation_ranks_past_eur_returns_and_trades_next_close():
+    _, base, benchmark = sample()
+    days = sorted(benchmark)
+    assets = [
+        {"id": key, "name": key, "category": "stock", "frequency": "daily"}
+        for key in ("b", "c", "a", "d", "recent")
+    ]
+    slow = {day: 100 + i * 0.01 for i, day in enumerate(days)}
+    fast = {day: 100 + i * 0.05 for i, day in enumerate(days)}
+    recent = {day: 100 for day in days if day >= "2020-12-01"}
+    histories = [fast, slow, fast, slow, recent]
+    request = ValidationRequest(
+        asset_ids=[asset["id"] for asset in assets],
+        mode="momentum_rotation",
+        start_date=date(2021, 1, 4),
+        end_date=date(2021, 7, 9),
+        fee_rate=0.005,
+    )
+    native = [base[0], base[1], base[1], base[0], recent]
+    original = validation_data(
+        assets, histories, benchmark, request, signal_histories=native
+    )
+    signal = original["folds"][0]
+    assert signal["weights"] == [0.5, 0, 0.5, 0, 0]
+    assert signal["momentum_scores"][-1] is None
+    assert signal["train_end"] <= "2020-12-04"
+    assert signal["execution"] == "2021-01-05"
+    buys = [
+        t for t in original["transactions"] if t["execution"] == signal["execution"]
+    ]
+    assert {t["asset_id"] for t in buys} == {"a", "b"}
+    assert sum(t["fee"] for t in buys) == pytest.approx(10000 * 0.005 / 1.005)
+    assert original["equity"][1]["equal"] == pytest.approx(100 / 1.005)
+
+    changed = [
+        {
+            day: value * (3 if day >= "2020-12-07" else 1)
+            for day, value in history.items()
+        }
+        if j == 1
+        else history
+        for j, history in enumerate(histories)
+    ]
+    updated = validation_data(assets, changed, benchmark, request)
+    assert updated["folds"][0]["momentum_scores"] == signal["momentum_scores"]
+    assert updated["folds"][0]["weights"] == signal["weights"]
+    assert updated["folds"][1]["weights"] == [0, 0.5, 0.5, 0, 0]
+
+
 @pytest.mark.parametrize("mode", ["volatility", "risk_parity"])
 def test_future_prices_cannot_change_past_decisions_or_equity(monkeypatch, mode):
     data = sample()

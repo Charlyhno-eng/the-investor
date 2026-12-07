@@ -81,6 +81,7 @@ for (const count of [9, 500]) {
     await expect(page.locator(".allocation-legend-item")).toHaveCount(1);
     await page.locator(".allocation-legend-item").click();
     await expect(page.locator(".donut-center")).toContainText("Action 250");
+    await page.getByRole("tab", { name: "Analyse", exact: true }).click();
     await page.getByRole("tab", { name: "Corrélations", exact: true }).click();
     const matrix = page.locator(".correlation-viewport");
     await expect(matrix.locator("canvas")).toBeVisible();

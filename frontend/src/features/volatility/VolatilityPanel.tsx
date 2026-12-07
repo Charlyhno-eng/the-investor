@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, post } from "../../lib/api";
 import { date } from "../../lib/format";
 import type { Asset } from "../../lib/types";
+import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 import { Tooltip } from "../../components/Tooltip";
 import { RiskReturnChart } from "./RiskReturnChart";
 import type { RiskResult } from "./types";
@@ -37,6 +38,7 @@ export function VolatilityPanel({
   const setYears = onYearsChange ?? setAssetYears;
   const [result, setResult] = useState<RiskResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useLoadingIndicator(loading);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const selected = JSON.stringify(holdings ?? []);
@@ -91,7 +93,8 @@ export function VolatilityPanel({
         }
       }
     }
-    timer = setTimeout(load, 180);
+    if (assetId) void load();
+    else timer = setTimeout(load, 180);
     return () => {
       controller.abort();
       clearTimeout(timer);
@@ -127,7 +130,7 @@ export function VolatilityPanel({
             </Tooltip>
             {ready && (
               <span className="vol-chart-period">
-                {loading ? (
+                {showLoading ? (
                   <span role="status">Mise à jour du graphique…</span>
                 ) : (
                   <>
@@ -150,11 +153,18 @@ export function VolatilityPanel({
           </div>
         </div>
         {loading && !ready && (
-          <div className="chart-placeholder" role="status">
-            <span className="spinner" />
-            {portfolio
-              ? "Calcul du risque et chargement de l’ETF S&P 500 PEA…"
-              : "Calcul du rendement et chargement de l’ETF S&P 500 PEA…"}
+          <div
+            className="chart-placeholder"
+            role={showLoading ? "status" : undefined}
+          >
+            {showLoading && (
+              <>
+                <span className="spinner" />
+                {portfolio
+                  ? "Calcul du risque et chargement de l’ETF S&P 500 PEA…"
+                  : "Calcul du rendement et chargement de l’ETF S&P 500 PEA…"}
+              </>
+            )}
           </div>
         )}
         {error && (

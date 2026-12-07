@@ -90,7 +90,7 @@ def test_unseeded_requests_receive_distinct_replayable_ids(monkeypatch):
     from investor.portfolio import sp500_simulation as module
 
     seeds = iter([71, 72])
-    monkeypatch.setattr(module.secrets, "randbits", lambda bits: next(seeds))
+    monkeypatch.setattr(module.secrets, "randbits", lambda _: next(seeds))
     first = simulate_history(historical_rows(), Sp500SimulationRequest(years=1))
     second = simulate_history(historical_rows(), Sp500SimulationRequest(years=1))
     assert first["simulation"]["seed"] == 71

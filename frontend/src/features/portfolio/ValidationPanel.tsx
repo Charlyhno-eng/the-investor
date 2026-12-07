@@ -21,6 +21,7 @@ type Fold = {
   complete: boolean;
   observations: number;
   weights: number[];
+  momentum_scores?: (number | null)[];
   risk_contributions?: number[] | null;
   risk_contributions_execution?: number[] | null;
   risk_contributions_end?: number[] | null;
@@ -500,6 +501,7 @@ type ValidationMode =
   | "mean_reversion"
   | "correlation"
   | "risk_parity"
+  | "momentum_rotation"
   | "psp5_downside";
 
 export function ValidationPanel({
@@ -537,10 +539,11 @@ function ValidationForm({
   prominentHeading?: boolean;
 }) {
   const sp500 = mode === "psp5_downside";
+  const rotation = mode === "momentum_rotation";
   const [years, setYears] = useState(5);
   const [fee, setFee] = useState(sp500 ? "0.12" : "0.5");
   const [capital, setCapital] = useState("10000");
-  const [wholeShares, setWholeShares] = useState(sp500);
+  const [wholeShares, setWholeShares] = useState(sp500 || rotation);
   const [entryZ, setEntryZ] = useState("2");
   const [exitZ, setExitZ] = useState("2");
   const [job, setJob] = useState<{
@@ -578,6 +581,7 @@ function ValidationForm({
     mean_reversion: "Retour à la moyenne",
     correlation: "Corrélation minimale",
     risk_parity: "Parité de risque",
+    momentum_rotation: "Rotation momentum",
     psp5_downside: downsideStrategy.name,
   }[mode];
   function invalidate() {
@@ -655,7 +659,9 @@ function ValidationForm({
           <p>
             {sp500
               ? "Chaque séance, cinq modèles et un filtre de baisses sur 32 séances déterminent la part de PSP5 à détenir. Après l’achat initial, un écart d’au moins 5 points avec la cible déclenche un ordre à la clôture suivante."
-              : "Trois années glissantes pour calculer les décisions. Rééquilibrage trimestriel pour les allocations optimisées ; seuils vérifiés chaque séance pour le retour à la moyenne."}
+              : rotation
+                ? "Chaque trimestre, le tiers des actions les mieux classées est équipondéré. Le classement mesure le rendement en euros de douze à un mois avant le signal. Les ordres passent à la clôture commune suivante."
+                : "Trois années glissantes pour calculer les décisions. Rééquilibrage trimestriel pour les allocations optimisées ; seuils vérifiés chaque séance pour le retour à la moyenne."}
           </p>
         </div>
       </div>
@@ -815,7 +821,9 @@ function ValidationForm({
       )}
       {(!ids.length || ids.length > 20) && (
         <p className="fine-print">
-          Sélectionnez entre 1 et 20 actifs pour lancer la validation.
+          {rotation
+            ? "Ajoutez entre 1 et 20 actions à la stratégie pour lancer la validation."
+            : "Sélectionnez entre 1 et 20 actifs pour lancer la validation."}
         </p>
       )}
       {loading && (
@@ -956,7 +964,9 @@ function ValidationForm({
               >
                 <thead>
                   <tr>
-                    <th>Apprentissage</th>
+                    <th>
+                      {rotation ? "Fenêtre de classement" : "Apprentissage"}
+                    </th>
                     <th>Signal → exécution</th>
                     <th>Fin de détention</th>
                     {chartSeries.map((s) => (
@@ -972,8 +982,12 @@ function ValidationForm({
                     <tr key={f.signal}>
                       <td>
                         {date(f.train_start)} — {date(f.train_end)}
-                        <br />
-                        {f.observations} variations
+                        {!rotation && (
+                          <>
+                            <br />
+                            {f.observations} variations
+                          </>
+                        )}
                       </td>
                       <td>
                         {date(f.signal)} → {date(f.execution)}
@@ -995,7 +1009,14 @@ function ValidationForm({
               <p className="fine-print" key={f.signal}>
                 Allocation au {date(f.signal)} :{" "}
                 {ready.assets
-                  .map((a, i) => `${a.name} ${percent(f.weights[i])}`)
+                  .map((a, i) => {
+                    const score = f.momentum_scores?.[i];
+                    return `${a.name} ${percent(f.weights[i])}${
+                      rotation
+                        ? ` (${score == null ? "non classée" : percent(score, true)})`
+                        : ""
+                    }`;
+                  })
                   .join(" · ")}
                 {f.risk_contributions && (
                   <>
@@ -1044,7 +1065,26 @@ function ValidationForm({
           </details>
         </>
       )}
-      {!sp500 && (
+      {rotation && (
+        <details className="validation-details">
+          <summary>Comprendre la méthode et ses limites</summary>
+          <p>
+            L’univers comprend les actions quotidiennes ajoutées à cette
+            stratégie personnelle, même à quantité nulle. Le rendement est
+            calculé sur les clôtures ajustées en euros, dividendes réinvestis.
+            Pour chaque borne, le dernier cours connu est accepté dans la limite
+            de sept jours. Le tiers est arrondi au supérieur et les égalités
+            sont départagées par l’identifiant de l’actif.
+          </p>
+          <p>
+            L’équipondération trimestrielle utilise les mêmes actions classables
+            et les mêmes règles de frais et d’arrondi. Le classement peut
+            retenir des rendements négatifs. Le choix actuel des actions
+            introduit un biais de sélection et de survivance.
+          </p>
+        </details>
+      )}
+      {!sp500 && !rotation && (
         <details className="validation-details">
           <summary>Comprendre la méthode et ses limites</summary>
           <p>

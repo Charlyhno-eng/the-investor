@@ -4,12 +4,10 @@ import { createPortal } from "react-dom";
 export function Tooltip({
   label,
   children,
-  floating = false,
   question = false,
 }: {
   label: string;
   children: React.ReactNode;
-  floating?: boolean;
   question?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +16,7 @@ export function Tooltip({
   const content = useRef<HTMLSpanElement>(null);
   const id = useId();
   useLayoutEffect(() => {
-    if (!floating || !open) return;
+    if (!open) return;
     const place = () => {
       if (!anchor.current || !content.current) return;
       const rect = anchor.current.getBoundingClientRect();
@@ -26,7 +24,10 @@ export function Tooltip({
       setPosition({
         left: Math.max(
           8,
-          Math.min(rect.left - tip.width / 2, innerWidth - tip.width - 8),
+          Math.min(
+            rect.left + (rect.width - tip.width) / 2,
+            innerWidth - tip.width - 8,
+          ),
         ),
         top: Math.max(
           8,
@@ -43,14 +44,14 @@ export function Tooltip({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [floating, open]);
+  }, [open]);
   const tooltip = (
     <span
       ref={content}
       id={id}
       role="tooltip"
-      className={`tooltip-content${floating ? " tooltip-floating" : ""}`}
-      style={floating ? position : undefined}
+      className="tooltip-content"
+      style={position}
     >
       <strong>{label}</strong>
       {children}
@@ -74,7 +75,7 @@ export function Tooltip({
         type="button"
         className="info-button"
         ref={anchor}
-        aria-describedby={floating && open ? id : undefined}
+        aria-describedby={open ? id : undefined}
         aria-label={`Définition : ${label}`}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
@@ -91,7 +92,7 @@ export function Tooltip({
           <Icon name="info" size={13} />
         )}
       </button>
-      {floating ? open && createPortal(tooltip, document.body) : tooltip}
+      {open && createPortal(tooltip, document.body)}
     </span>
   );
 }

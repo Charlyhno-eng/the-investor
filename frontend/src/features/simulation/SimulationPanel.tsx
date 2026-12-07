@@ -183,10 +183,6 @@ export function SimulationPanel({
             </button>
           ))}
         </div>
-        <p className="simulation-beta-legend">
-          Cuivré : réaction dans le même sens · Bleu : réaction inverse · Gris :
-          proche de zéro (±0,05).
-        </p>
         <div className="simulation-table">
           <table>
             <thead>
@@ -357,7 +353,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 <th>Actif / date du prix</th>
                 <th>
                   Actuel{" "}
-                  <Tooltip label="Actuel" floating question>
+                  <Tooltip label="Actuel" question>
                     <span>
                       Valeur actuelle de la position en euros. Sa taille ne
                       constitue pas une mesure de performance.
@@ -366,7 +362,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   Simulé{" "}
-                  <Tooltip label="Simulé" floating question>
+                  <Tooltip label="Simulé" question>
                     <span>
                       Valeur centrale de la position après douze mois dans ce
                       scénario. Vert si supérieure à la valeur actuelle, rouge
@@ -376,7 +372,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   Variation{" "}
-                  <Tooltip label="Variation" floating question>
+                  <Tooltip label="Variation" question>
                     <span>
                       Gain ou perte simulé par rapport à la valeur actuelle. Une
                       valeur positive est favorable dans ce scénario.
@@ -385,7 +381,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   Contribution{" "}
-                  <Tooltip label="Contribution" floating question>
+                  <Tooltip label="Contribution" question>
                     <span>
                       Contribution de cette position à la variation totale, en
                       points de pourcentage. Exemple : −2 points retire 2 % au
@@ -395,7 +391,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   R² ajustement{" "}
-                  <Tooltip label="R² ajustement" floating question>
+                  <Tooltip label="R² ajustement" question>
                     <span>
                       Part des variations historiques expliquée par les
                       facteurs. Proche de 1 : meilleur ajustement ; proche de 0
@@ -407,7 +403,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   Erreur validation{" "}
-                  <Tooltip label="Erreur validation" floating question>
+                  <Tooltip label="Erreur validation" question>
                     <span>
                       Erreur mensuelle typique du modèle sur douze mois réservés
                       à la validation (RMSE logarithmique). Plus faible est
@@ -466,7 +462,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 <th>Facteur</th>
                 <th>
                   Choc cumulé{" "}
-                  <Tooltip label="Choc cumulé" floating question>
+                  <Tooltip label="Choc cumulé" question>
                     <span>
                       Variation historique cumulée de ce facteur sur la fenêtre
                       du scénario. Son effet sur une position dépend de la
@@ -476,7 +472,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 </th>
                 <th>
                   Historique disponible{" "}
-                  <Tooltip label="Historique disponible" floating question>
+                  <Tooltip label="Historique disponible" question>
                     <span>
                       Premier et dernier mois des observations disponibles pour
                       ce facteur.
@@ -523,11 +519,7 @@ function SimulationResults({ result: r }: { result: Result }) {
                 {r.factors.map((f) => (
                   <th key={f.symbol}>
                     {f.symbol}{" "}
-                    <Tooltip
-                      label={`Sensibilité · ${f.name}`}
-                      floating
-                      question
-                    >
+                    <Tooltip label={`Sensibilité · ${f.name}`} question>
                       <span>
                         Réaction estimée de l’actif à +1 % sur {f.name}, tous
                         les autres facteurs constants. +1,50 ≈ +1,5 % ; −0,50 ≈
@@ -791,7 +783,7 @@ function WatchlistResistance({
                   ].map((label) => (
                     <th key={label}>
                       {label}
-                      <Tooltip floating question label={label}>
+                      <Tooltip question label={label}>
                         <span>
                           {label === "Écart au portefeuille"
                             ? "Différence de rendement central en points par rapport au portefeuille simulé. Positive : cet actif finit mieux dans ce scénario."

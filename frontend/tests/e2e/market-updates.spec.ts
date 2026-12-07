@@ -35,7 +35,8 @@ test("sector colors, allocation and correlation metadata stay consistent", async
     route.fulfill({ json: [{ ...stock, sector: "Technology" }] }),
   );
   await page.route("**/api/portfolio/analytics", (route) => {
-    expect(route.request().postDataJSON().include_benchmark).toBe(true);
+    const body = route.request().postDataJSON();
+    expect(body.include_benchmark).toBe(body.include_correlation);
     return route.fulfill({
       json: {
         status: "ready",
@@ -43,6 +44,8 @@ test("sector colors, allocation and correlation metadata stay consistent", async
           {
             id: stock.id,
             name: stock.name,
+            price: 100,
+            quantity: 1,
             value: 100,
             weight: 1,
             date: stock.last_date,
@@ -50,21 +53,23 @@ test("sector colors, allocation and correlation metadata stay consistent", async
         ],
         total: 100,
         excluded: [],
-        correlation: {
-          assets: [
-            { id: stock.id, name: stock.name },
-            { id: "^SP500TR", name: "S&P 500" },
-          ],
-          matrix: [
-            [1, 0.8],
-            [0.8, 1],
-          ],
-          observations: 492,
-          minimum: 20,
-          frequency: "daily",
-          start: "2024-11-29",
-          end: "2026-11-06",
-        },
+        correlation: body.include_correlation
+          ? {
+              assets: [
+                { id: stock.id, name: stock.name },
+                { id: "^SP500TR", name: "S&P 500" },
+              ],
+              matrix: [
+                [1, 0.8],
+                [0.8, 1],
+              ],
+              observations: 492,
+              minimum: 20,
+              frequency: "daily",
+              start: "2024-11-29",
+              end: "2026-11-06",
+            }
+          : null,
       },
     });
   });
@@ -102,6 +107,7 @@ test("sector colors, allocation and correlation metadata stay consistent", async
   await expect(page.locator(".allocation-legend-item")).toContainText(
     "Technologie",
   );
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page.getByRole("tab", { name: "Corrélations", exact: true }).click();
   await expect(page.locator(".correlation-table thead")).toContainText(
     "S&P 500",
@@ -216,7 +222,9 @@ test("portfolio analytics refresh when provider data changes without a quantity 
   await page.clock.install();
   await page.goto("/markets/portfolio");
   await expect.poll(() => analyticsRequests).toBeGreaterThan(0);
-  await expect(page.locator(".portfolio-total strong")).not.toHaveText("—");
+  await expect(page.locator(".portfolio-summary-total strong")).not.toHaveText(
+    "—",
+  );
   const previous = analyticsRequests;
   revision = "updated";
   await page.clock.fastForward(15000);

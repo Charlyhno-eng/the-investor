@@ -159,7 +159,7 @@ test("chronological validation is explicit, auditable and invalidated when setti
       .getByRole("tablist", { name: "Vues du Portfolio" })
       .getByRole("tab")
       .last(),
-  ).toHaveText("Parité de risque");
+  ).toHaveText("Rotation momentum");
   await expect(
     page.getByRole("tab", { name: "Volatilité minimale", exact: true }),
   ).toHaveCSS("border-left-width", "1px");
@@ -182,6 +182,7 @@ test("chronological validation is explicit, auditable and invalidated when setti
     "Retour à la moyenne",
     "Corrélation minimale",
     "Parité de risque",
+    "Rotation momentum",
   ]);
   await expect(panel.getByLabel("Méthode à valider")).toHaveCount(0);
   await expect(panel.getByLabel("Référence de marché")).toHaveCount(0);
@@ -325,6 +326,43 @@ test("chronological validation is explicit, auditable and invalidated when setti
   ).toBeVisible();
   await panel.screenshot({ path: testInfo.outputPath("validation.png") });
   expect(errors).toEqual([]);
+});
+
+test("momentum rotation uses composed stocks even without holdings", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "investor-strategies",
+      JSON.stringify([
+        {
+          id: "s",
+          name: "Test rotation",
+          quantities: { "yf-test": 0, "yf-btc-usd": 1 },
+          lockedAssetIds: [],
+        },
+      ]),
+    );
+  });
+  await page.route("**/api/portfolio/validation", (route) =>
+    route.fulfill({ json: model() }),
+  );
+  await page.goto("/markets/portfolio");
+  await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Rotation momentum" }).click();
+  const panel = page.getByRole("region", { name: "Validation historique" });
+  await expect(
+    panel.getByLabel("Titres entiers uniquement (actions et ETF)"),
+  ).toBeChecked();
+  const posted = page.waitForRequest("**/api/portfolio/validation");
+  await panel.getByRole("button", { name: "Lancer la validation" }).click();
+  expect((await posted).postDataJSON()).toMatchObject({
+    mode: "momentum_rotation",
+    asset_ids: ["yf-test"],
+    fee_rate: 0.005,
+    whole_shares: true,
+  });
 });
 
 test("metric colors compare both references and correctly handle losses, costs, ties and missing values", async ({

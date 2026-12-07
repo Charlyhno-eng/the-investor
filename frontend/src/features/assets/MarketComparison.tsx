@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
 import { api } from "../../lib/api";
-import { percent } from "../../lib/format";
+import { changeTone, percent } from "../../lib/format";
 import type { ComparisonEquity, Asset } from "../../lib/types";
+import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 import { PerformanceMetrics } from "../portfolio/PerformanceMetrics";
 import type { PerformanceResult } from "../portfolio/performanceTypes";
 
@@ -13,32 +14,35 @@ type Comparison = {
   equity: ComparisonEquity;
   asset_return: number;
   index_return: number;
-  start: string;
-  end: string;
-  converted: boolean;
-  dividends_reinvested: boolean;
-  price_proxy: boolean;
-  reinvest: boolean;
 };
-const labels = {
+const marketLabels = {
   strategy: "Actif",
   benchmark: "S&P 500 · dividendes réinvestis",
   accessible: "Performance de l’actif et du S&P 500, base 100 en dollars",
+};
+const euroLabels = {
+  strategy: "Devise",
+  benchmark: "Euro",
+  accessible: "Évolution de la devise et de l’euro, base 100 en dollars",
 };
 export function MarketComparison({
   asset,
   start,
   end,
-  reinvest,
 }: {
   asset: Asset;
   start?: string;
   end: string;
-  reinvest: boolean;
 }) {
+  const isCurrency = asset.category === "currency";
+  const labels = isCurrency ? euroLabels : marketLabels;
+  const heading = isCurrency
+    ? "Comparaison à l’euro"
+    : "Comparaison au S&P 500";
   const [result, setResult] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const showLoading = useLoadingIndicator(!result && !error);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -47,7 +51,7 @@ export function MarketComparison({
     setError("");
     async function load() {
       try {
-        const query = new URLSearchParams({ end, reinvest: String(reinvest) });
+        const query = new URLSearchParams({ end, reinvest: "true" });
         if (start) query.set("start", start);
         const response = await api<Comparison | { status: "pending" }>(
           `/assets/${encodeURIComponent(asset.id)}/comparison?${query}`,
@@ -70,17 +74,9 @@ export function MarketComparison({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [
-    asset.data_revision,
-    asset.id,
-    asset.last_value,
-    start,
-    end,
-    revision,
-    reinvest,
-  ]);
+  }, [asset.data_revision, asset.id, asset.last_value, start, end, revision]);
   return (
-    <section className="market-comparison" aria-label="Comparaison au S&P 500">
+    <section className="market-comparison" aria-label={heading}>
       {error ? (
         <div className="chart-placeholder error" role="alert">
           {error}
@@ -92,9 +88,16 @@ export function MarketComparison({
           </button>
         </div>
       ) : !result ? (
-        <div className="chart-placeholder" role="status">
-          <span className="spinner" />
-          Chargement de la comparaison au S&P 500…
+        <div
+          className="chart-placeholder"
+          role={showLoading ? "status" : undefined}
+        >
+          {showLoading && (
+            <>
+              <span className="spinner" />
+              Chargement de la comparaison…
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -102,22 +105,36 @@ export function MarketComparison({
             <span>
               <i className="strategy-dot" />
               {asset.name}
-              <strong>{percent(result.asset_return, true)}</strong>
+              <strong
+                className={changeTone(
+                  result.asset_return == null
+                    ? null
+                    : result.asset_return * 100,
+                )}
+              >
+                {percent(result.asset_return, true)}
+              </strong>
             </span>
             <span>
               <i className="market-dot" />
-              S&P 500 · {reinvest ? "dividendes réinvestis" : "hors dividendes"}
-              <strong>{percent(result.index_return, true)}</strong>
+              {labels.benchmark}
+              <strong
+                className={changeTone(
+                  result.index_return == null
+                    ? null
+                    : result.index_return * 100,
+                )}
+              >
+                {percent(result.index_return, true)}
+              </strong>
             </span>
           </div>
-          <HistoryChart
-            comparison={result.equity}
-            comparisonLabels={{
-              ...labels,
-              benchmark: `S&P 500 · ${reinvest ? "dividendes réinvestis" : "hors dividendes"}`,
-            }}
+          <HistoryChart comparison={result.equity} comparisonLabels={labels} />
+          <PerformanceMetrics
+            result={result}
+            assetName={asset.name}
+            euroBenchmark={isCurrency}
           />
-          <PerformanceMetrics result={result} assetName={asset.name} />
         </>
       )}
     </section>

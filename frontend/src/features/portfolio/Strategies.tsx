@@ -152,12 +152,6 @@ export function StrategyWorkspace({
                         />
                         Composer la stratégie
                       </button>
-                      {!composerCollapsed && (
-                        <p>
-                          Ajoutez les actifs de votre watchlist ou de votre
-                          portfolio, puis ajustez leurs quantités.
-                        </p>
-                      )}
                     </div>
                     <div className="strategy-management">
                       {confirmDelete === strategy.id ? (
@@ -247,7 +241,7 @@ export function StrategyWorkspace({
                           <Icon name="plus" size={15} /> Ajouter
                         </button>
                         <button
-                          className="primary-button"
+                          className="secondary-button"
                           type="button"
                           onClick={onImport}
                         >

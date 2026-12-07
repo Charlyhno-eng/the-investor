@@ -1,5 +1,7 @@
 # Recommandation action : méthode et comparaison
 
+Archive de l’écran retiré du Portfolio.
+
 ## Périmètre et signaux
 
 Seules les actions visibles portant une étoile or (détenues) ou argent (watchlist) sont candidates. Aucune autre action de la bibliothèque, aucun ETF ni aucune cryptomonnaie ne reçoit de recommandation. Les données restent en devise de cotation, sans conversion de change. Les poids et la référence sont ceux du Momentum partagé.

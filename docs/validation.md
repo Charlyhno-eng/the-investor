@@ -1,5 +1,29 @@
 # Validation chronologique des allocations
 
+## Rotation momentum
+
+Dans **Stratégie → votre stratégie personnelle → Rotation momentum**, l’univers
+comprend les actions à cours quotidiens ajoutées à cette stratégie, même si
+leur quantité est nulle. Le formulaire propose 10 000 €, 0,5 % de frais par
+achat ou vente et les titres entiers par défaut.
+
+Au premier signal puis tous les trois mois, le classement mesure le rendement
+ajusté en euros entre les dates situées douze mois et un mois avant le signal.
+Chaque borne utilise le dernier cours local connu dans les sept jours
+précédents, borne incluse. Une action sans cours admissible aux deux bornes
+reste hors classement. Le tiers supérieur (arrondi au supérieur) reçoit des
+poids égaux, y compris si certains scores sont négatifs. Les égalités sont
+départagées par identifiant. Sans action admissible, la cible est en liquidités.
+
+Les ordres sont exécutés à la clôture commune suivante. Le témoin
+équipondéré couvre toutes les actions classables à chaque révision, avec les
+mêmes frais et règles d’arrondi. Le détail des décisions affiche les scores
+et poids cibles. Le mode API est `momentum_rotation` dans
+`POST /api/portfolio/validation`. L’étude sur quatre fenêtres et deux
+niveaux de frais est détaillée dans [Rotation momentum](momentum-rotation-study.md).
+
+## Autres allocations
+
 Dans **Portfolio**, ou **Stratégie → sélectionner une stratégie**, ouvrir directement **Volatilité minimale**, **Retour à la moyenne**, **Corrélation minimale** ou **Parité de risque**, choisir une durée de validation, un capital initial (10 000 € par défaut) et les frais, puis cliquer **Lancer la validation**. Ces onglets remplacent l’onglet « Validation historique » et sont séparés des analyses des positions par un trait avant « Volatilité minimale ». L’onglet « Comparaison & optimisation » a été retiré. Chaque méthode conserve indépendamment ses réglages et son résultat lors des changements d’onglet. Les actifs à quantité strictement positive définissent l’univers. Les quantités, favoris et cadenas ne sont jamais modifiés. Les quantités actuelles et les cadenas ne sont pas utilisés pour reconstituer des allocations anciennes.
 
 ## Protocole

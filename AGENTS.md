@@ -1,5 +1,17 @@
 # The Investor — repères pour les prochaines sessions
 
+## Rotation momentum · 4 décembre 2026
+
+À la demande de l’utilisateur, onglet `momentum_rotation` dans les stratégies
+personnelles. Actions quotidiennes du panier, quantités nulles admises,
+tiers supérieur arrondi au supérieur et équipondéré, rendement ajusté EUR
+de 12 à 1 mois, révision trimestrielle et exécution à la clôture commune
+suivante. Témoin équipondéré sur les mêmes actions classables. Essai sur
+11 actions, quatre fenêtres et deux frais. Résultat favorable en 2016–2021,
+mais échec au critère préétabli en 2021–2024 et 2024–2026. Rapport
+`docs/momentum-rotation-study.md` et script sur copie privée
+`scripts/study_momentum_rotation.py`.
+
 ## Retrait de Coca-Cola / PepsiCo · 3 décembre 2026
 
 À la demande de l’utilisateur, l’entrée native et les branches de validation
@@ -231,7 +243,7 @@ Ne pas réintroduire les stratégies rejetées à l’identique. Une nouvelle te
 
 ## Conventions à préserver
 
-- Onglets de validation des stratégies personnelles : volatilité minimale, retour à la moyenne, corrélation minimale et parité de risque. S&P 500 · Filtre de baisses + cinq modèles est la seule entrée native S&P 500 dans la liste des stratégies, distinguée par un encadré de couleur, non modifiable et non supprimable. La régression v6 a été retirée de l’interface. Documentation du moteur : `docs/validation.md`.
+- Onglets de validation des stratégies personnelles : volatilité minimale, retour à la moyenne, corrélation minimale, parité de risque et rotation momentum. S&P 500 · Filtre de baisses + cinq modèles est la seule entrée native S&P 500 dans la liste des stratégies, distinguée par un encadré de couleur, non modifiable et non supprimable. La régression v6 a été retirée de l’interface. Documentation du moteur : `docs/validation.md`.
 - Signaux calculés avec les seules informations disponibles, exécution ultérieure, frais explicites, historique propre de chaque actif. Ne pas modifier la base utilisateur pour les expériences : utiliser une copie.
 - Retour à la moyenne : actions et cryptos ; autres actifs conservés passivement. Entrée plafonnée à 25 % du portefeuille, minimum utile pour éviter les achats de reliquats ; financement par une seule ligne au plus, choisie selon l’écart-type le plus élevé admissible. Respecter les règles exactes du moteur, les frais et les titres entiers pour actions/ETF uniquement.
 - Ne pas remplacer les réglages actuels par les anciens seuils 1,4/1,5 ou plafonds 20/30/33 % évoqués dans l’historique de conversation.

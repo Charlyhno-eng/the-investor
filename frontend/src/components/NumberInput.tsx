@@ -21,6 +21,7 @@ export function NumberInput({
     <input
       {...props}
       type="number"
+      inputMode="decimal"
       value={draft}
       onFocus={() => setFocused(true)}
       onChange={(e) => {

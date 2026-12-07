@@ -88,6 +88,26 @@ def test_fx_conversion_at_each_date(local):
     assert result["equity"][-1]["strategy"] == pytest.approx(100 * 1.2 / 1.1)
 
 
+def test_currency_compares_to_local_euro_in_dollars_on_common_dates(local):
+    seed(category="currency")
+    db.save(
+        [("yf-eurusd=x", "Euro", "currency", "price", "USD", "daily", "yahoo", "")],
+        [
+            ("yf-eurusd=x", "2020-01-02", 1.1),
+            ("yf-eurusd=x", "2020-01-04", 1.2),
+            ("yf-eurusd=x", "2020-01-07", 1.3),
+        ],
+        "yahoo:EURUSD=X",
+    )
+    result = local.get("/api/assets/test/comparison").json()
+    assert result["currency"] == "USD"
+    assert [row["time"] for row in result["equity"]] == ["2020-01-02", "2020-01-04"]
+    assert result["asset_return"] == pytest.approx(0.1)
+    assert result["index_return"] == pytest.approx(1.2 / 1.1 - 1)
+    with db.connect() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM import_jobs").fetchone()[0] == 0
+
+
 def test_missing_reference_is_queued_and_worker_imports_it(local, monkeypatch):
     seed()
     assert local.get("/api/assets/test/comparison").json() == {"status": "pending"}
@@ -236,3 +256,21 @@ def test_monthly_commodity_metrics_use_twelve_observations_per_year(local):
     )
     assert result["metrics"]["portfolio"]["max_drawdown"] == pytest.approx(-0.1)
     assert result["metrics"]["portfolio"]["beta"] == pytest.approx(2)
+
+
+def test_bitcoin_comparison_indexes_one_ratio_on_common_dates(local):
+    seed(category="crypto")
+    reference(
+        "BTC-USD",
+        [("2020-01-02", 1000), ("2020-01-04", 1000), ("2020-01-06", 1200)],
+    )
+    response = local.get("/api/assets/test/bitcoin?years=1")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "points": [
+            {"time": "2020-01-02", "value": 100},
+            {"time": "2020-01-04", "value": pytest.approx(110)},
+            {"time": "2020-01-06", "value": 100},
+        ],
+    }

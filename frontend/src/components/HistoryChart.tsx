@@ -4,6 +4,7 @@ import {
   ColorType,
   createChart,
   createSeriesMarkers,
+  type IChartApi,
   type MouseEventParams,
   LineSeries,
   PriceScaleMode,
@@ -15,7 +16,10 @@ import type { ComparisonEquity, DividendEvent, Point } from "../lib/types";
 type Props = {
   accessibleLabel?: string;
   valueLabel?: string;
+  referenceLevel?: number;
+  currency?: string;
   points?: Point[];
+  gaps?: string[];
   range?: number;
   comparison?: ComparisonEquity;
   comparisonLabels?: {
@@ -39,7 +43,10 @@ const emptyPoints: Point[] = [];
 export function HistoryChart({
   accessibleLabel,
   valueLabel = "Base 100",
+  referenceLevel,
+  currency,
   points = emptyPoints,
+  gaps,
   range = 0,
   comparison,
   comparisonLabels,
@@ -70,11 +77,9 @@ export function HistoryChart({
     y: number;
   } | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
   useEffect(() => {
     if (!container.current) return;
-    setHovered(null);
-    setTrendHover(null);
-    setLineHover(null);
     const chart = createChart(container.current, {
       autoSize: true,
       layout: {
@@ -99,6 +104,7 @@ export function HistoryChart({
         horzLine: { color: "#657188", labelBackgroundColor: "#252d3b" },
       },
     });
+    chartRef.current = chart;
     if (lines) {
       const series = lines.map((line) => {
         const item = chart.addSeries(LineSeries, {
@@ -173,17 +179,42 @@ export function HistoryChart({
         topColor: "#edb78620",
         bottomColor: "#edb78600",
         lineWidth: 2,
-        priceLineVisible: true,
+        priceLineVisible: referenceLevel === undefined,
         priceLineColor: "#edb78644",
         priceLineStyle: 2,
-        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        priceFormat: currency
+          ? {
+              type: "custom",
+              minMove: 0.01,
+              formatter: (value: number) =>
+                new Intl.NumberFormat("fr-FR", {
+                  style: "currency",
+                  currency,
+                  maximumFractionDigits: 2,
+                }).format(value),
+            }
+          : { type: "price", precision: 2, minMove: 0.01 },
       });
+      if (referenceLevel !== undefined)
+        series.createPriceLine({
+          price: referenceLevel,
+          color: "#8191a6",
+          lineWidth: 1,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: "",
+        });
+      const data = points.map((p, i) => ({
+        time: p.time as Time,
+        value: p.value,
+        ...(pointColors ? { color: pointColors[i] } : {}),
+      }));
       series.setData(
-        points.map((p, i) => ({
-          time: p.time as Time,
-          value: p.value,
-          ...(pointColors ? { color: pointColors[i] } : {}),
-        })),
+        gaps?.length
+          ? [...data, ...gaps.map((day) => ({ time: day as Time }))].sort(
+              (a, b) => String(a.time).localeCompare(String(b.time)),
+            )
+          : data,
       );
       for (const overlay of overlays ?? []) {
         const line = chart.addSeries(LineSeries, {
@@ -236,66 +267,93 @@ export function HistoryChart({
           );
         });
       }
-      const dates = new Set(points.map((point) => point.time));
-      const events = new Map(
-        (dividends ?? [])
-          .filter((event) => dates.has(event.time))
-          .map((event) => [event.time, event]),
-      );
-      createSeriesMarkers(
-        series,
-        [...events.values()].map((event) => ({
-          time: event.time as Time,
-          position: "belowBar",
-          color: "#91c9c2",
-          shape: "circle",
-          text: "D",
-          id: event.time,
-          size: 0.7,
-        })),
-      );
-      const showDividend = (param: MouseEventParams<Time>) => {
-        const time =
-          typeof param.hoveredObjectId === "string"
-            ? param.hoveredObjectId
-            : typeof param.time === "string"
-              ? param.time
-              : null;
-        const event = time ? events.get(time) : null;
-        if (!event || !param.point || !container.current) {
-          setHovered(null);
-          return;
-        }
-        setHovered({
-          event,
-          x: Math.max(
-            8,
-            Math.min(param.point.x + 14, container.current.clientWidth - 225),
-          ),
-          y: Math.max(
-            8,
-            Math.min(param.point.y - 85, container.current.clientHeight - 100),
-          ),
-        });
-      };
-      chart.subscribeCrosshairMove(showDividend);
-      chart.subscribeClick(showDividend);
+      if (dividends?.length) {
+        const dates = new Set(points.map((point) => point.time));
+        const events = new Map(
+          dividends
+            .filter((event) => dates.has(event.time))
+            .map((event) => [event.time, event]),
+        );
+        createSeriesMarkers(
+          series,
+          [...events.values()].map((event) => ({
+            time: event.time as Time,
+            position: "belowBar",
+            color: "#91c9c2",
+            shape: "circle",
+            text: "D",
+            id: event.time,
+            size: 0.7,
+          })),
+        );
+        const showDividend = (param: MouseEventParams<Time>) => {
+          const time =
+            typeof param.hoveredObjectId === "string"
+              ? param.hoveredObjectId
+              : typeof param.time === "string"
+                ? param.time
+                : null;
+          const event = time ? events.get(time) : null;
+          if (!event || !param.point || !container.current) {
+            setHovered(null);
+            return;
+          }
+          setHovered({
+            event,
+            x: Math.max(
+              8,
+              Math.min(param.point.x + 14, container.current.clientWidth - 225),
+            ),
+            y: Math.max(
+              8,
+              Math.min(
+                param.point.y - 85,
+                container.current.clientHeight - 100,
+              ),
+            ),
+          });
+        };
+        chart.subscribeCrosshairMove(showDividend);
+        chart.subscribeClick(showDividend);
+      }
     }
+    return () => {
+      chartRef.current = null;
+      chart.remove();
+    };
+  }, [
+    points,
+    comparison,
+    dividends,
+    overlays,
+    pointColors,
+    gaps,
+    logarithmic,
+    referenceLevel,
+    currency,
+    lines,
+  ]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    setHovered(null);
+    setTrendHover(null);
+    setLineHover(null);
+    chart.priceScale("right").applyOptions({ autoScale: true });
     const data = lines?.[0]?.points ?? comparison ?? points;
     if (range && data.length > 1) {
       const last = data[data.length - 1].time;
       const from = new Date(`${last}T00:00:00Z`);
       from.setUTCFullYear(from.getUTCFullYear() - range);
-      const first = data.find(
-        (p) => p.time >= from.toISOString().slice(0, 10),
-      )?.time;
+      const cutoff = from.toISOString().slice(0, 10);
+      const first = data.find((p) => p.time >= cutoff)?.time;
       if (first && first !== last)
         chart
           .timeScale()
           .setVisibleRange({ from: first as Time, to: last as Time });
       else chart.timeScale().fitContent();
     } else chart.timeScale().fitContent();
-    return () => chart.remove();
   }, [
     points,
     range,
@@ -303,7 +361,10 @@ export function HistoryChart({
     dividends,
     overlays,
     pointColors,
+    gaps,
     logarithmic,
+    referenceLevel,
+    currency,
     lines,
   ]);
   return (

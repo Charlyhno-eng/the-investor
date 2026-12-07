@@ -58,6 +58,12 @@ Les repères menthe « D » sont intégrés au graphique, sans panneau suppléme
 
 ## Analyse quantitative
 
+La vue de marché des devises juxtapose la devise sélectionnée et l’euro en
+dollars, ramenés à 100 à la première date commune de la période. Le lari
+géorgien est importé automatiquement. L’application inverse le taux officiel
+USD/GEL de la Banque nationale de Géorgie, distribué par Frankfurter.
+[Source officielle](https://nbg.gov.ge/en/currency-rates).
+
 Les onglets **Volatilité minimale**, **Retour à la moyenne** et **Corrélation minimale**, dans Portfolio et chaque stratégie, évaluent les méthodes sur des périodes inconnues du modèle : trois ans d’apprentissage, exécution à la clôture commune suivante, décisions trimestrielles pour les allocations optimisées et signaux quotidiens pour le retour à la moyenne. Comparaison à l’équipondération, l’achat-conservation et au S&P 500 ; détail des fenêtres et limites dans la méthode dépliable. [Protocole et limites](validation.md).
 
 L’onglet **Régression**, sur les actions, cryptos, ETF et devises, ajuste une tendance linéaire ou logarithmique sur une période choisie. Il colore les zones sous et au-dessus de la tendance, avec un seuil réglable selon la dispersion de l’actif (2 écarts-types par défaut), et affiche la qualité de l’ajustement. Cette lecture descriptive ne simule pas une stratégie de trading. [Méthode et limites](analysis.md#régression-et-retour-à-la-tendance).
@@ -65,6 +71,33 @@ L’onglet **Régression**, sur les actions, cryptos, ETF et devises, ajuste une
 L’onglet **Prédiction**, disponible pour chaque action et cryptomonnaie, conserve jusqu’à trois ans de cours historiques et prolonge le graphique sur six mois avec une médiane et deux zones probabilistes centrales (50 % et 90 %). Ces réglages sont fixes. La régression logarithmique et son écart-type sont ceux de l’onglet Régression sur la même période ; les écarts normalisés suivent un AR(1), et leurs innovations un GARCH(1,1) ajusté par quasi-vraisemblance avec ciblage de variance. Les quantiles sont estimés avec 4 096 trajectoires reproductibles. Les probabilités sont conditionnelles aux paramètres estimés, sans validation prédictive hors échantillon. Si l’historique est plus court, il est utilisé en totalité et signalé comme partiel ; un minimum de 61 cours reste nécessaire. Pour les actions, les cours ajustés avec dividendes réinvestis sont conservés. [Formules et limites](prediction.md).
 
 Les obligations présentent des taux de référence souverains. Elles sont classées par moyenne décroissante des taux annualisés sur les douze mois précédant la dernière observation souveraine du catalogue. Les observations absentes ne sont pas interpolées ; les pays sans données dans cette fenêtre sont placés en fin de liste. Le dernier taux disponible apparaît au-dessus du graphique. Ces séries n’identifient pas une émission et ne permettent donc pas d’afficher son coupon contractuel, ni de mesurer un rendement total réalisé sur un an. Pour les commodities mensuelles, la simulation reste un proxy de prix/indice et n’inclut pas le roulement de futures. Les limites sont rappelées dans le résultat. [Conventions, formules, exécution et limites détaillées](analysis.md).
+
+## Portefeuille et opérations
+
+La synthèse sépare les titres, les liquidités chez le courtier et les comptes
+bancaires. **Renseigner le solde** ouvre la saisie des liquidités de courtage.
+Le compte existant **BoursoBank PEA reste** est repris automatiquement sous
+**Liquidités courtier**, où son nom permet de modifier le solde. Pour un autre
+compte de courtage, choisissez le type **Liquidités courtier / PEA**. En
+l’absence de solde saisi, un ancien journal avec ouverture datée reste pris en
+compte.
+
+**Positions** conserve dans le navigateur la date et le montant de la première
+valorisation du suivi. La courbe représente ce montant par une ligne
+horizontale jusqu’à cette date. Elle utilise ensuite les cours de clôture et
+les quantités connues à chaque date. Les liquidités sont exclues de ce
+graphique.
+
+**Suivi et opérations** enregistre les achats et ventes avec leur date, leur
+quantité, leur prix exécuté et leurs frais en euros. Les opérations existantes
+peuvent être corrigées. Le journal reste dans le stockage local du navigateur.
+
+Dans **Liste des positions**, le prix moyen d’achat est modifiable. Le
+montant corrigé sert de base pour les opérations suivantes. Un achat ajoute
+son coût frais inclus et une vente réduit le coût restant au prorata.
+
+Les fiches crypto proposent **Face au Bitcoin**, un ratio de prix calculé
+aux dates communes et ramené à 100 au début de la période choisie.
 
 ## Organisation
 
@@ -149,13 +182,13 @@ Dans la **Vue du marché**, le bouton **Comparer au S&P 500** affiche les perfor
 
 Le **Portfolio** propose les vues **Positions**, **Prédiction**, **Corrélations** et **Frontières d’efficience**, puis les trois onglets de validation **Volatilité minimale**, **Retour à la moyenne** et **Corrélation minimale**. L’onglet **Comparaison & optimisation** est retiré. La répartition par actif ou secteur apparaît sous le tableau des positions, avec une séparation visuelle. Saisissez vos quantités, y compris fractionnaires, depuis Positions. Elles sont enregistrées dans le navigateur. Les montants utilisent les derniers prix monétaires disponibles, convertis uniquement en euros. La valeur totale et le nombre d’actifs figurent à droite du titre du Portfolio ; les dates de valorisation et les exclusions sont affichées. La matrice représente la corrélation des rendements des positions dont la quantité est positive, sur les dates communes de la durée choisie. Changer d’actif conserve le défilement de la bibliothèque. Monero (`XMR-USD`) fait partie des cryptos importées.
 
-L’onglet **Prédiction** du Portfolio applique le même modèle régression/AR(1)/GARCH que les fiches d’actifs à la valeur agrégée en euros : trois ans au maximum, historique commun plus court accepté, et projection de six mois avec médiane et bandes centrales à 50 % et 90 %. La courbe reconstitue les performances des positions actuelles, sans historique des transactions. Toutes les positions doivent être valorisables ; aucune exclusion silencieuse. [Méthode et conventions](prediction.md#portefeuille).
+Dans **Portfolio → Analyse**, **Projection du modèle** applique le même modèle régression/AR(1)/GARCH que les fiches d’actifs à la valeur agrégée en euros : trois ans au maximum, historique commun plus court accepté, et projection de six mois avec médiane et bandes centrales à 50 % et 90 %. La courbe reconstitue les performances des positions actuelles, sans historique des transactions. Toutes les positions doivent être valorisables ; aucune exclusion silencieuse. [Méthode et conventions](prediction.md#portefeuille).
 
 L’espace **Stratégie** permet de créer plusieurs portefeuilles simulés indépendants. Chaque méthode de validation possède son onglet et conserve ses réglages et résultats pendant les changements d’onglet. Le retour à la moyenne affiche seulement les seuils d’achat et d’activation de la sortie : 2 σ chacun par défaut, avec repli fixe de 1 σ et financement à partir de +0,3 σ. [Calculs et conventions](validation.md).
 
 Les actions et les ETF proposent aussi l’onglet **Momentum** : score pondéré sur 36, 12 et 6 mois (40/35/25 par défaut), dernier mois exclu, régression logarithmique, résidus et force relative au S&P 500 (par défaut), au CAC 40 ou à un ETF. Toutes les actions de la bibliothèque sont classées ensemble, indépendamment de leur pays ou devise, sur leurs variations en devise de cotation sans effet de change. Les poids et la référence sont partagés avec les scores affichés dans Portfolio et Watchlist ; les horizons manquants sont exclus et les poids disponibles sont recalculés, avec une mention « historique partiel ». L’ETF Amundi CAC 40 fait partie du catalogue. La variation récente et la correction depuis le sommet permettent de repérer une baisse malgré une forte hausse ancienne. [Formule et conventions](momentum.md).
 
-Le Portfolio propose **Recommandation action**, limité aux actions détenues (étoile or) et à celles de la watchlist (étoile argent). Les règles combinent le Momentum partagé et l’écart normalisé à la régression logarithmique sur cinq ans pour proposer acheter, renforcer, conserver, alléger, vendre ou attendre. La formule et ses seuils expérimentaux sont expliqués dans l’interface et dans [la comparaison des calculs](recommendations.md). Les répartitions du Portfolio et des stratégies utilisent des couleurs générées sans doublons ; les matrices de corrélation conservent une taille fixe et permettent d’inspecter les cellules, même avec 500 actifs.
+**Analyse** rassemble aussi les corrélations et les frontières d’efficience du portefeuille. La Watchlist et les positions affichent le Momentum et les écarts à la régression. L’ancien écran **Recommandation action** a été retiré et sa [méthode est archivée](recommendations.md). Les répartitions du Portfolio et des stratégies utilisent des couleurs générées sans doublons. Les matrices de corrélation conservent une taille fixe et permettent d’inspecter les cellules, même avec 500 actifs.
 
 Les ETF ont leur propre classement et leurs propres réglages Momentum, partagés entre leur fiche, le Portfolio et la Watchlist. Ces deux tableaux affichent aussi leur écart à la régression logarithmique, comme pour les actions.
 

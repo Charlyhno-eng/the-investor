@@ -7,6 +7,8 @@ from investor.imports.catalog import (
     CRYPTO,
     CURRENCIES,
     ETF,
+    GEORGIAN_LARI,
+    GEORGIAN_LARI_SOURCE,
     REMOVED_ETF,
 )
 
@@ -40,6 +42,7 @@ def schedule_refreshes(*, seed=False):
                 ).fetchone()
             ):
                 symbols[symbol] = ("commodity", f"yahoo:{symbol}", 1)
+        symbols[GEORGIAN_LARI] = ("currency", GEORGIAN_LARI_SOURCE, 6)
         if seed:
             for category, catalogue in (
                 ("crypto", CRYPTO),

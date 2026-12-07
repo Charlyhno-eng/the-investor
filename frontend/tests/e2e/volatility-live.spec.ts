@@ -36,7 +36,7 @@ test("real series and mixed portfolio have usable volatility charts", async ({
     },
     { quantities },
   );
-  for (const id of ["yf-aapl", "yf-btc-usd", "wb-gold", "IRLTLT01FRM156N"]) {
+  for (const id of ["yf-aapl", "yf-btc-usd", "wb-gold"]) {
     await page.goto(`/assets/${id}`);
     await page
       .getByRole("tab", { name: "Frontières d’efficience", exact: true })
@@ -55,6 +55,11 @@ test("real series and mixed portfolio have usable volatility charts", async ({
       expect(result.observations).toBeGreaterThanOrEqual(12);
     }
   }
+  await page.goto("/assets/IRLTLT01FRM156N");
+  await expect(page.getByRole("tab", { name: "Vue du marché" })).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Frontières d’efficience" }),
+  ).toHaveCount(0);
   await page.goto("/markets/portfolio");
   const responsePromise = page.waitForResponse(
     (r) =>
@@ -62,6 +67,7 @@ test("real series and mixed portfolio have usable volatility charts", async ({
       r.request().postDataJSON().holdings.length ===
         Object.keys(quantities).length,
   );
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page
     .getByRole("tab", { name: "Frontières d’efficience", exact: true })
     .click();

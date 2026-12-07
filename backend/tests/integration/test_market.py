@@ -271,7 +271,8 @@ def test_api_consumes_import_queue_without_bulk_worker(local, monkeypatch):
     imported = Event()
 
     def load(symbol, category):
-        imported.set()
+        if symbol == "TEST":
+            imported.set()
         return "yf-test"
 
     monkeypatch.setattr(market, "import_symbol", load)
@@ -303,6 +304,41 @@ def test_abandoned_import_recovers_without_resetting_active_download(
     assert calls == ["STALE"]
     assert not market.process_one()
     assert local.get(f"/api/asset-imports/{active['id']}").json()["status"] == "running"
+
+
+def test_georgian_lari_imports_official_effective_dates_and_refreshes(
+    local, monkeypatch
+):
+    import httpx
+
+    requests = []
+
+    def rates(url, *, params, timeout):
+        requests.append(params)
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", url),
+            json=[
+                {"date": "2025-11-18", "base": "USD", "quote": "GEL", "rate": 2.5},
+                {"date": "2025-11-19", "base": "USD", "quote": "GEL", "rate": 2.75},
+            ],
+        )
+
+    monkeypatch.setattr(market.httpx, "get", rates)
+    asset_id = market.import_symbol("GELUSD=X", "currency")
+    asset = local.get("/api/assets").json()[0]
+    assert (asset["name"], asset["category"], asset["source"]) == (
+        "Lari géorgien",
+        "currency",
+        "nbg",
+    )
+    assert local.get(f"/api/assets/{asset_id}/history").json() == [
+        {"time": "2025-11-18", "value": pytest.approx(1 / 2.5)},
+        {"time": "2025-11-19", "value": pytest.approx(1 / 2.75)},
+    ]
+    market.import_symbol("GELUSD=X", "currency")
+    assert requests[0]["providers"] == "NBG"
+    assert requests[1]["from"] == "2025-11-05"
 
 
 @pytest.mark.parametrize("symbol", list(market.COMMODITY_FUTURES))
@@ -358,7 +394,7 @@ def test_daily_commodities_replace_monthly_history_with_normalized_units(
 
 
 def test_sp500_pea_replaces_bnp_without_overwriting_archived_prices(local):
-    from investor.imports.catalog import ETF
+    from investor.imports.catalog import ETF, GEORGIAN_LARI
     from investor.imports.refresh import schedule_refreshes
 
     assert "PSP5.PA" in ETF and "SPY" not in ETF and "ESE.PA" not in ETF
@@ -393,4 +429,4 @@ def test_sp500_pea_replaces_bnp_without_overwriting_archived_prices(local):
     with db.connect() as c:
         assert [
             (r["symbol"], r["category"]) for r in c.execute("SELECT * FROM import_jobs")
-        ] == [("PSP5.PA", "etf")]
+        ] == [("PSP5.PA", "etf"), (GEORGIAN_LARI, "currency")]

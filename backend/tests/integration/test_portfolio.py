@@ -388,3 +388,88 @@ def test_cached_fx_serves_positions_while_refresh_is_queued_or_failing(
     assert len(jobs) == 1
     assert jobs[0]["symbol"] == "EURUSD=X"
     assert jobs[0]["status"] == (job_status or "queued")
+
+
+def test_intraday_quotes_convert_currency_and_skip_unsupported_assets(
+    local, monkeypatch
+):
+    from concurrent.futures import Future
+    from datetime import UTC, datetime
+
+    from investor.portfolio import live
+
+    seed("yf-us")
+    seed("yf-eu")
+    seed("yf-bond", category="bond")
+    seed("yf-unavailable")
+    with db.connect() as connection:
+        connection.execute("UPDATE assets SET source='yahoo'")
+        connection.execute("UPDATE assets SET unit='EUR' WHERE id='yf-eu'")
+    stamp = datetime(2025, 9, 25, 16, tzinfo=UTC)
+    requested = []
+
+    def quote(symbol):
+        requested.append(symbol)
+        future = Future()
+        price = {"US": (stamp, 125, "USD"), "EU": (stamp, 54, "EUR")}
+        future.set_result(price.get(symbol))
+        return future
+
+    monkeypatch.setattr(live, "_quote", quote)
+    result = local.post(
+        "/api/portfolio/live-quotes",
+        json={"asset_ids": ["yf-us", "yf-eu", "yf-bond", "yf-unavailable", "yf-us"]},
+    )
+    assert result.status_code == 200
+    assert set(requested) == {"US", "EU", "UNAVAILABLE"}
+    quotes = {item["id"]: item for item in result.json()["quotes"]}
+    assert quotes == {
+        "yf-us": {
+            "id": "yf-us",
+            "price": 100,
+            "time": stamp.isoformat(),
+            "market_date": "2025-09-25",
+            "fx_date": "2025-09-25",
+        },
+        "yf-eu": {
+            "id": "yf-eu",
+            "price": 54,
+            "time": stamp.isoformat(),
+            "market_date": "2025-09-25",
+            "fx_date": None,
+        },
+    }
+
+
+def test_account_history_uses_raw_closes_and_known_exchange_rates(local):
+    db.save(
+        [
+            (
+                "a",
+                "Action",
+                "stock",
+                "price",
+                "USD",
+                "daily",
+                "test",
+                "https://example.com",
+            )
+        ],
+        [("a", "2025-09-24", 500.0), ("a", "2025-09-26", 600.0)],
+        "test:a",
+    )
+    with db.connect() as connection:
+        connection.executemany(
+            "INSERT INTO price_observations VALUES (?,?,?)",
+            [("a", "2025-09-24", 125.0), ("a", "2025-09-26", 150.0)],
+        )
+    response = local.post(
+        "/api/portfolio/account-history",
+        json={"asset_ids": ["a", "unknown"], "start": "2025-09-26"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "histories": {"a": [["2025-09-26", 120.0]]},
+        "unavailable": ["unknown"],
+    }

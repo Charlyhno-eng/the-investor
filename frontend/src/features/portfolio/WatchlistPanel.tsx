@@ -66,70 +66,75 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
             {error}
           </p>
         )}
-        <div className="table-scroll">
-          <table className="positions-table">
-            <thead>
-              <tr>
-                <th>Actif</th>
-                <th>Date du cours</th>
-                <th>
-                  <MomentumHeading />
-                </th>
-                <th>Écart à la régression</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orderedAssets.map((a, index) => {
-                const row = rows.find((r) => r.id === a.id);
-                return (
-                  <Fragment key={a.id}>
-                    {(index === 0 ||
-                      orderedAssets[index - 1].category !== a.category) && (
-                      <tr className="watchlist-class-heading">
-                        <th colSpan={4}>
-                          {categories.find((c) => c.id === a.category)?.name}
+        {assets.length ? (
+          <div className="table-scroll">
+            <table className="positions-table">
+              <thead>
+                <tr>
+                  <th>Actif</th>
+                  <th>Date du cours</th>
+                  <th>
+                    <MomentumHeading />
+                  </th>
+                  <th>Écart à la régression</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orderedAssets.map((a, index) => {
+                  const row = rows.find((r) => r.id === a.id);
+                  return (
+                    <Fragment key={a.id}>
+                      {(index === 0 ||
+                        orderedAssets[index - 1].category !== a.category) && (
+                        <tr className="watchlist-class-heading">
+                          <th colSpan={4}>
+                            {categories.find((c) => c.id === a.category)?.name}
+                          </th>
+                        </tr>
+                      )}
+                      <tr
+                        className={
+                          index > 0 &&
+                          orderedAssets[index - 1].category !== a.category
+                            ? "position-category-start"
+                            : undefined
+                        }
+                      >
+                        <th>
+                          <Link to={`/assets/${a.id}?library=watchlist`}>
+                            {a.name}
+                          </Link>
+                          <small>
+                            {a.category === "stock"
+                              ? `${stockCountry(a)} · `
+                              : ""}
+                            {a.unit}
+                          </small>
                         </th>
+                        <td>{date(a.last_date)}</td>
+                        <td>
+                          <MomentumCell asset={a} momentum={momentum} />
+                        </td>
+                        <td>
+                          {supportsDeviation(a) ? (
+                            <RegressionDeviation deviation={row} />
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                       </tr>
-                    )}
-                    <tr
-                      className={
-                        index > 0 &&
-                        orderedAssets[index - 1].category !== a.category
-                          ? "position-category-start"
-                          : undefined
-                      }
-                    >
-                      <th>
-                        <Link to={`/assets/${a.id}?library=watchlist`}>
-                          {a.name}
-                        </Link>
-                        <small>
-                          {a.category === "stock"
-                            ? `${stockCountry(a)} · `
-                            : ""}
-                          {a.unit}
-                        </small>
-                      </th>
-                      <td>{date(a.last_date)}</td>
-                      <td>
-                        <MomentumCell asset={a} momentum={momentum} />
-                      </td>
-                      <td>
-                        {supportsDeviation(a) ? (
-                          <RegressionDeviation deviation={row} />
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="portfolio-empty">
+            Ajoutez des actifs avec une étoile argent.
+          </p>
+        )}
       </section>
-      {!assets.length && <p>Ajoutez des actifs avec une étoile argent.</p>}
     </section>
   );
 }

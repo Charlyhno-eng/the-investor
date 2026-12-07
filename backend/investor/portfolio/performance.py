@@ -13,11 +13,14 @@ import numpy as np
 from fastapi import HTTPException
 from pydantic import Field
 from scipy.optimize import linprog, minimize
-from threadpoolctl import threadpool_limits
 
 from investor.db import connect
 from investor.portfolio.service import PortfolioRequest, portfolio
-from investor.portfolio.statistics import curve_metrics, factor_regression
+from investor.portfolio.statistics import (
+    curve_metrics,
+    factor_regression,
+    single_threaded_blas,
+)
 from investor.portfolio.volatility import load_histories
 
 
@@ -290,7 +293,7 @@ def _optimize_support(
     }
 
     def solve(fun, jac, initial=initial_weights, constraints=None, bounds=None):
-        with threadpool_limits(limits=1, user_api="blas"):
+        with single_threaded_blas():
             result = minimize(
                 fun,
                 initial,
@@ -898,7 +901,7 @@ def portfolio_performance(request: PerformanceRequest, optimize=False):
         loaded = load_histories(connection, assets)
         if loaded is None:
             return {"status": "pending"}
-    histories, benchmark = loaded
+    histories, benchmark, _ = loaded
     return comparison_data(
         assets,
         histories,

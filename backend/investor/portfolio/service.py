@@ -92,8 +92,8 @@ def portfolio(request: PortfolioRequest):
             ):
                 exchange_histories[currency] = dict(
                     connection.execute(
-                        "SELECT date,value FROM reference_observations WHERE symbol=?",
-                        (f"{currency}USD=X",),
+                        "SELECT date,value FROM reference_observations WHERE symbol=? AND date>=?",
+                        (f"{currency}USD=X", cutoff),
                     ).fetchall()
                 )
             fx = exchange_histories.get(currency)

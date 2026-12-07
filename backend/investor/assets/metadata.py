@@ -3,7 +3,12 @@
 from datetime import date
 
 from investor.countries import COUNTRIES
-from investor.imports.catalog import COMMODITIES, COMMODITY_FUTURES, REMOVED_ETF
+from investor.imports.catalog import (
+    COMMODITIES,
+    COMMODITY_FUTURES,
+    GEORGIAN_LARI_SOURCE,
+    REMOVED_ETF,
+)
 
 
 def history_revision(db, row):
@@ -17,6 +22,8 @@ def history_revision(db, row):
         source = f"yahoo:{symbol}"
     elif source == "oecd-fred":
         source = f"fred:{asset['id']}"
+    elif source == "nbg":
+        source = GEORGIAN_LARI_SOURCE
     imported = db.execute(
         "SELECT completed_at FROM imports WHERE source=?", (source,)
     ).fetchone()

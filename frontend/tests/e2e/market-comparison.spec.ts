@@ -110,7 +110,48 @@ test("market tabs keep regression and bond yields cannot masquerade as returns",
   await page.goto("/assets/bond-fr");
   await expect(
     page.getByRole("button", { name: "Comparer au S&P 500" }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveText(["Vue du marché"]);
+});
+
+test("currencies compare to the euro in the existing chart", async ({
+  page,
+}) => {
+  const { comparisonRequests } = await mockApi(page);
+  await page.route("**/api/assets", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...stock,
+          id: "yf-gelusd=x",
+          category: "currency",
+          source: "nbg",
+          name: "Lari géorgien",
+        },
+      ],
+    }),
+  );
+  await page.goto("/assets/yf-gelusd=x");
+  await expect(
+    page.getByRole("button", { name: "Comparer au S&P 500" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Comparer à l’euro" }).click();
+  const region = page.getByRole("region", { name: "Comparaison à l’euro" });
+  await expect(
+    region.getByRole("img", {
+      name: "Évolution de la devise et de l’euro, base 100 en dollars",
+    }),
+  ).toBeVisible();
+  await expect(region.getByRole("columnheader")).toHaveText([
+    "Indicateur",
+    "Euro",
+    "Lari géorgien",
+  ]);
+  await expect(region).not.toContainText("S&P 500");
+  await page.getByRole("button", { name: "1A", exact: true }).click();
+  await expect
+    .poll(() => new URL(comparisonRequests.at(-1)!).searchParams.get("start"))
+    .toBe("2021-03-10");
 });
 
 test("comparison waits for imports and displays provider errors", async ({

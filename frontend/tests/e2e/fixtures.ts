@@ -53,6 +53,24 @@ export async function mockApi(page: Page) {
       await route.fulfill({
         json: { currency: "USD", coverage: null, events: [] },
       });
+    } else if (path === "/api/portfolio/account-history") {
+      const body = route.request().postDataJSON();
+      const start = Date.parse(body.start);
+      const marks = Array.from({ length: 60 }, (_, index) => [
+        new Date(start + index * 6 * 86400_000).toISOString().slice(0, 10),
+        80 + index / 3 + 5 * Math.sin(index / 4) + 2 * Math.cos(index * 2),
+      ]);
+      await route.fulfill({
+        json: {
+          status: "ready",
+          unavailable: [],
+          histories: Object.fromEntries(
+            body.asset_ids.map((id: string) => [id, marks]),
+          ),
+        },
+      });
+    } else if (path === "/api/portfolio/live-quotes") {
+      await route.fulfill({ json: { quotes: [] } });
     } else if (path === "/api/portfolio/regression") {
       const body = route.request().postDataJSON();
       await route.fulfill({
