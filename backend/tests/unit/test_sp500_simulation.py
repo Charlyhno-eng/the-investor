@@ -204,3 +204,44 @@ def test_downside_single_matches_history_on_identical_simulated_prices():
     assert result["metrics"]["benchmark"]["cagr"] == pytest.approx(
         expected["passive_cagr"]
     )
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_shared_experts_match_independent_paths_in_any_order(whole):
+    from investor.portfolio import psp5_downside
+    from investor.portfolio.sp500_simulation import prepare_history
+
+    source = prepare_history(historical_rows(), 1, downside=True)
+    req = Sp500SimulationRequest(strategy="downside", years=1, whole_shares=whole)
+    batch = psp5_downside.DownsideSimulation(source, req)
+    single = psp5_downside.DownsideSimulation(source, req)
+    expected = [single.path(seed) for seed in (17, 91)]
+    assert batch.simulate([17, 91]) == expected
+    assert batch.simulate([91, 17]) == expected[::-1]
+    assert batch.path(91, equity=True) == single.path(91, equity=True)
+
+
+def test_compact_progress_preserves_exact_snapshots(monkeypatch):
+    import asyncio
+    import json
+
+    from investor.portfolio import sp500_batch, sp500_simulation
+
+    monkeypatch.setattr(sp500_simulation, "load_simulation_history", historical_rows)
+    monkeypatch.setattr(sp500_batch, "CHUNK_SIZE", 3)
+
+    async def collect(compact):
+        async def connected():
+            return False
+
+        request = sp500_simulation.Sp500BatchRequest(
+            strategy="downside", seed=21, years=1, count=6, progress_per_chunk=compact
+        )
+        return [
+            json.loads(line)
+            async for line in sp500_simulation.stream_sp500_batch(request, connected)
+        ]
+
+    detailed = asyncio.run(collect(False))
+    assert len(detailed) == 7
+    assert asyncio.run(collect(True)) == [detailed[i] for i in (0, 1, 4, 6)]

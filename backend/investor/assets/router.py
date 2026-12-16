@@ -3,23 +3,35 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
+from investor.assets.catalogue_cache import catalogue
 from investor.assets.comparison import compare_bitcoin
 from investor.assets.metadata import enrich_asset, history_revision, visible_asset
 from investor.db import connect
 from investor.imports.catalog import REMOVED_CRYPTO
+from investor.responses import series_response
 
 router = APIRouter(prefix="/api", tags=["assets"])
 
 
 @router.get("/assets")
+def get_assets(request: Request):
+    return catalogue.response(
+        assets,
+        request.headers.get("if-none-match"),
+        request.headers.get("accept-encoding", ""),
+    )
+
+
 def assets():
     # Keep assets before observations in the join order so SQLite can seek by
     # asset and date for the last quote and the annual bond window.
     with connect() as db:
+        db.execute("BEGIN")
+        revisions = dict(db.execute("SELECT source, completed_at FROM imports"))
         return [
-            enrich_asset(db, row) | {"data_revision": history_revision(db, row)}
+            enrich_asset(db, row) | {"data_revision": history_revision(revisions, row)}
             for row in db.execute(
                 """
           WITH ranking AS (
@@ -87,6 +99,16 @@ def bitcoin_comparison(asset_id: str, years: int = Query(1, ge=1, le=20)):
 
 
 @router.get("/assets/{asset_id}/history", response_model=list[dict[str, str | float]])
+def get_history(
+    asset_id: str,
+    request: Request,
+    start: date | None = None,
+    end: date | None = None,
+    reinvest: bool = True,
+):
+    return series_response(history(asset_id, start, end, reinvest), request)
+
+
 def history(
     asset_id: str,
     start: date | None = None,
@@ -124,8 +146,8 @@ def history(
             params.append(end.isoformat())
         where = " AND ".join(filters)
         return [
-            dict(row)
-            for row in db.execute(
+            {"time": day, "value": value}
+            for day, value in db.execute(
                 f"SELECT date AS time,value FROM {table} WHERE {where} ORDER BY date",
                 params,
             )
@@ -145,16 +167,18 @@ def asset_comparison(
 
 
 @router.get("/assets/{asset_id}/momentum")
-def asset_momentum(asset_id: str, benchmark: str | None = None):
+def asset_momentum(asset_id: str, request: Request, benchmark: str | None = None):
     from investor.assets.momentum import momentum
 
-    return momentum(asset_id, benchmark)
+    return series_response(momentum(asset_id, benchmark), request)
 
 
 @router.get("/momentum")
 def momentum_scores(
-    benchmark: str | None = None, category: Literal["stock", "crypto", "etf"] = "stock"
+    request: Request,
+    benchmark: str | None = None,
+    category: Literal["stock", "crypto", "etf"] = "stock",
 ):
     from investor.assets.momentum import momentum
 
-    return momentum(benchmark=benchmark, category=category)
+    return series_response(momentum(benchmark=benchmark, category=category), request)

@@ -1,7 +1,7 @@
 """Portfolio analytics endpoints."""
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 
 from investor.portfolio import psp5_downside
 from investor.portfolio.account_history import AccountHistoryRequest, account_history
@@ -18,6 +18,7 @@ from investor.portfolio.sp500_simulation import (
 )
 from investor.portfolio.validation import ValidationRequest, portfolio_validation
 from investor.portfolio.volatility import asset_volatility, portfolio_volatility
+from investor.responses import series_response
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
 
@@ -32,13 +33,13 @@ async def simulate_sp500_batch(payload: Sp500BatchRequest, request: Request):
 
 
 @router.post("/portfolio/sp500-simulation")
-def simulate_sp500(request: Sp500SimulationRequest):
-    return sp500_simulation(request)
+def simulate_sp500(payload: Sp500SimulationRequest, request: Request):
+    return series_response(sp500_simulation(payload), request)
 
 
 @router.post("/portfolio/validation")
-def validate_portfolio(request: ValidationRequest):
-    return portfolio_validation(request)
+def validate_portfolio(payload: ValidationRequest, request: Request):
+    return series_response(portfolio_validation(payload), request)
 
 
 @router.post("/portfolio/live-quotes")
@@ -47,8 +48,8 @@ def get_live_quotes(request: LiveQuotesRequest):
 
 
 @router.post("/portfolio/account-history")
-def get_account_history(request: AccountHistoryRequest):
-    return account_history(request)
+def get_account_history(payload: AccountHistoryRequest, request: Request):
+    return series_response(account_history(payload), request)
 
 
 @router.post("/portfolio/analytics")
@@ -67,8 +68,8 @@ def get_asset_volatility(asset_id: str, years: int = Query(default=3, ge=1, le=2
 
 
 @router.post("/portfolio/volatility")
-def get_portfolio_volatility(request: PortfolioRequest):
-    return portfolio_volatility(request)
+def get_portfolio_volatility(payload: PortfolioRequest, request: Request):
+    return series_response(portfolio_volatility(payload), request)
 
 
 @router.post("/portfolio/performance")
@@ -82,8 +83,8 @@ def optimize_portfolio(request: PerformanceRequest):
 
 
 @router.post("/portfolio/prediction")
-def get_portfolio_prediction(request: PortfolioRequest):
-    return JSONResponse(prediction_history(request))
+def get_portfolio_prediction(payload: PortfolioRequest, request: Request):
+    return series_response(prediction_history(payload), request)
 
 
 @router.get("/portfolio/psp5-downside")

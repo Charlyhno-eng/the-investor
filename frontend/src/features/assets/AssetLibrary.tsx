@@ -1,5 +1,14 @@
+import { useLibrarySelection } from "../../lib/useLibrarySelection";
 import { sectorInfo, currencyCountry } from "../../lib/sectors";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router";
 import { stockCountry } from "../../lib/countries";
 import { Icon } from "../../components/Icon";
@@ -10,6 +19,7 @@ import {
   isLibrary,
   type Library,
   favoriteRank,
+  type Favorite,
   type Favorites,
 } from "../../lib/favorites";
 function searchKey(value: string) {
@@ -33,6 +43,8 @@ export const AssetLibrary = memo(function AssetLibrary({
   onPrepareAsset,
   onAdd,
   onRetry,
+  onReveal,
+  catalogue,
 }: {
   assets: Asset[];
   category: Category | Library;
@@ -45,10 +57,13 @@ export const AssetLibrary = memo(function AssetLibrary({
   error: string;
   onPrepareAsset: (asset: Asset) => void;
   onAdd: () => void;
+  onReveal: () => void;
+  catalogue: boolean;
   onRetry: () => void;
 }) {
+  const [compact, setCompact] = useState(false);
   const [query, setQuery] = useState("");
-  const list = useRef<HTMLElement>(null);
+  const list = useLibrarySelection<HTMLElement>(loading ? undefined : selected);
   const search = useRef<HTMLInputElement>(null);
   const prepareTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -57,7 +72,7 @@ export const AssetLibrary = memo(function AssetLibrary({
   useEffect(() => {
     setQuery("");
     list.current?.scrollTo(0, 0);
-  }, [category]);
+  }, [category, list]);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -71,12 +86,13 @@ export const AssetLibrary = memo(function AssetLibrary({
         !target.isContentEditable
       ) {
         event.preventDefault();
-        search.current?.focus();
+        onReveal();
+        requestAnimationFrame(() => search.current?.focus());
       }
     };
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
-  }, []);
+  }, [onReveal]);
   const available = useMemo(() => {
     const matches = assets.filter((a) =>
       category === "portfolio"
@@ -114,36 +130,42 @@ export const AssetLibrary = memo(function AssetLibrary({
       .filter(({ searchText }) => searchText.includes(term))
       .map(({ asset }) => asset);
   }, [available, query]);
-  useEffect(() => {
-    const viewport = list.current;
-    const active = viewport?.querySelector('[aria-current="page"]');
-    if (!viewport || !active) return;
-    const frame = viewport.getBoundingClientRect();
-    const item = active.getBoundingClientRect();
-    if (item.left < frame.left || item.right > frame.right)
-      viewport.scrollLeft += item.left - frame.left;
-    if (item.top < frame.top || item.bottom > frame.bottom)
-      viewport.scrollTop += item.top - frame.top;
-  }, [selected, loading, category]);
-
   return (
-    <aside className="asset-library">
+    <aside
+      className="asset-library"
+      role={catalogue ? "presentation" : undefined}
+    >
+      {catalogue && (
+        <div className="catalogue-intro">
+          <div>
+            <span className="eyebrow">MARCHÉS</span>
+            <h1>{categories.find((c) => c.id === category)?.name}</h1>
+          </div>
+          <button className="secondary-button" onClick={onRetry}>
+            <Icon name="refresh" size={16} />
+            Actualiser
+          </button>
+        </div>
+      )}
       <div className="library-heading">
         <h2>
           {isLibrary(category)
             ? category === "portfolio"
               ? "Portfolio"
               : "Watchlist"
-            : categories.find((c) => c.id === category)?.name}
+            : catalogue
+              ? "Actifs"
+              : categories.find((c) => c.id === category)?.name}
           <span>{available.length}</span>
         </h2>
         <button
-          className="icon-button"
+          className={catalogue ? "primary-button" : "icon-button"}
           onClick={onAdd}
           aria-label="Ajouter une action"
           title="Ajouter une action"
         >
           <Icon name="plus" size={16} />
+          {catalogue && "Ajouter une action"}
         </button>
       </div>
       {category === "portfolio" && selected && (
@@ -151,23 +173,49 @@ export const AssetLibrary = memo(function AssetLibrary({
           Vue d’ensemble du Portfolio
         </Link>
       )}
-      <label className="library-search">
-        <Icon name="search" size={15} />
-        <input
-          ref={search}
-          autoComplete="off"
-          aria-label="Rechercher un actif local"
-          placeholder="Rechercher un actif"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <kbd>/</kbd>
-      </label>
+      {catalogue && (
+        <p className="muted">
+          Choisissez un actif dans la bibliothèque pour consulter son
+          historique.
+        </p>
+      )}
+      <div className="library-tools">
+        <label className="library-search">
+          <Icon name="search" size={15} />
+          <input
+            ref={search}
+            autoComplete="off"
+            aria-label="Rechercher un actif local"
+            placeholder="Rechercher un actif"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <kbd>/</kbd>
+        </label>
+        {catalogue && (
+          <div
+            className="range-buttons catalogue-layout"
+            role="group"
+            aria-label="Affichage des actifs"
+          >
+            <button aria-pressed={!compact} onClick={() => setCompact(false)}>
+              Grille
+            </button>
+            <button aria-pressed={compact} onClick={() => setCompact(true)}>
+              Liste
+            </button>
+          </div>
+        )}
+      </div>
       <div className="list-heading">
         <span>ACTIF</span>
         <span>{category === "bond" ? "TAUX ACTUEL" : "DERNIER"}</span>
       </div>
-      <nav ref={list} aria-label="Actifs" className="asset-list">
+      <nav
+        ref={list}
+        aria-label="Actifs"
+        className={catalogue && compact ? "asset-list compact" : "asset-list"}
+      >
         {filtered.map((a, index) => (
           <Fragment key={a.id}>
             {isLibrary(category) &&
@@ -175,88 +223,17 @@ export const AssetLibrary = memo(function AssetLibrary({
               filtered[index - 1].category !== a.category && (
                 <div className="asset-category-divider" role="separator" />
               )}
-            <div className="asset-list-item">
-              <Link
-                title={
-                  a.category === "bond"
-                    ? `${a.name} · dernier taux disponible au ${date(a.last_date)}`
-                    : a.name
-                }
-                to={`/assets/${a.id}${isLibrary(category) ? `?library=${category}` : ""}`}
-                aria-current={selected === a.id ? "page" : undefined}
-                onPointerEnter={(event) => {
-                  if (event.pointerType === "touch") return;
-                  clearTimeout(prepareTimer.current);
-                  prepareTimer.current = setTimeout(
-                    () => onPrepareAsset(a),
-                    80,
-                  );
-                }}
-                onPointerLeave={() => clearTimeout(prepareTimer.current)}
-                onPointerDown={() => onPrepareAsset(a)}
-                onFocus={() => onPrepareAsset(a)}
-              >
-                <span
-                  className={`list-symbol ${a.category}`}
-                  style={
-                    a.category === "stock" && a.sector
-                      ? {
-                          borderColor: sectorInfo(a.sector).color,
-                          background: `${sectorInfo(a.sector).color}22`,
-                          color: sectorInfo(a.sector).color,
-                        }
-                      : undefined
-                  }
-                  title={
-                    a.category === "stock" && a.sector
-                      ? sectorInfo(a.sector).name
-                      : undefined
-                  }
-                >
-                  {a.country_code ??
-                    (a.id.startsWith("yf-")
-                      ? a.id.slice(3).split("-")[0].slice(0, 3).toUpperCase()
-                      : a.name.slice(0, 2))}
-                </span>
-                <span className="list-name">
-                  <strong>
-                    {a.name}
-                    {a.category === "stock" && !!a.is_dividend && (
-                      <span
-                        className="dividend-list-badge"
-                        title="Dividendes : moyenne supérieure à 4 % sur les trois dernières années civiles complètes disponibles (versements bruts rapportés aux cours précédant les détachements)"
-                        aria-label="Action à dividende"
-                      >
-                        D
-                      </span>
-                    )}
-                  </strong>
-                  <small>
-                    {a.id.startsWith("yf-")
-                      ? a.id.slice(3).toUpperCase()
-                      : a.metric === "yield"
-                        ? "Souverain · %"
-                        : a.unit}
-                    {a.category === "stock" && ` · ${stockCountry(a)}`}
-                    {a.category === "currency" && ` · ${currencyCountry(a.id)}`}
-                  </small>
-                </span>
-                <span className="list-value">
-                  {a.category === "bond"
-                    ? `${number(a.last_value)} %`
-                    : number(a.last_value, a.last_value < 1 ? 3 : 2)}
-                </span>
-              </Link>
-              <button
-                className={`favorite-button ${favorites[a.id] ? `is-favorite ${favorites[a.id]}` : ""}`}
-                aria-label={favoriteLabel(favorites[a.id], a.name)}
-                title={favoriteLabel(favorites[a.id], a.name)}
-                aria-pressed={!!favorites[a.id]}
-                onClick={() => onToggleFavorite(a.id)}
-              >
-                <Icon name="star" size={15} />
-              </button>
-            </div>
+            <AssetItem
+              a={a}
+              category={category}
+              selected={selected === a.id}
+              catalogue={catalogue}
+              compact={compact}
+              favorite={favorites[a.id]}
+              onToggleFavorite={onToggleFavorite}
+              onPrepareAsset={onPrepareAsset}
+              prepareTimer={prepareTimer}
+            />
           </Fragment>
         ))}
         {showLoading && (
@@ -299,5 +276,120 @@ export const AssetLibrary = memo(function AssetLibrary({
         )}
       </nav>
     </aside>
+  );
+});
+
+const AssetItem = memo(function AssetItem({
+  a,
+  category,
+  selected,
+  catalogue,
+  compact,
+  favorite,
+  onToggleFavorite,
+  onPrepareAsset,
+  prepareTimer,
+}: {
+  a: Asset;
+  category: Category | Library;
+  selected: boolean;
+  catalogue: boolean;
+  compact: boolean;
+  favorite?: Favorite;
+  onToggleFavorite: (id: string) => void;
+  onPrepareAsset: (asset: Asset) => void;
+  prepareTimer: RefObject<ReturnType<typeof setTimeout> | undefined>;
+}) {
+  const sector =
+    a.category === "stock" && a.sector ? sectorInfo(a.sector) : undefined;
+  return (
+    <div className="asset-list-item">
+      <Link
+        title={
+          a.category === "bond"
+            ? `${a.name} · dernier taux disponible au ${date(a.last_date)}`
+            : a.name
+        }
+        to={`/assets/${a.id}${isLibrary(category) ? `?library=${category}` : ""}`}
+        aria-current={selected ? "page" : undefined}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "touch") return;
+          clearTimeout(prepareTimer.current);
+          prepareTimer.current = setTimeout(() => onPrepareAsset(a), 80);
+        }}
+        onPointerLeave={() => clearTimeout(prepareTimer.current)}
+        onPointerDown={() => onPrepareAsset(a)}
+        onFocus={() => onPrepareAsset(a)}
+      >
+        <span
+          className={`list-symbol ${a.category}`}
+          style={
+            sector
+              ? {
+                  borderColor: sector.color,
+                  background: `${sector.color}22`,
+                  color: sector.color,
+                }
+              : undefined
+          }
+          title={sector ? sector.name : undefined}
+        >
+          {a.country_code ??
+            (a.id.startsWith("yf-")
+              ? a.id.slice(3).split("-")[0].slice(0, 3).toUpperCase()
+              : a.name.slice(0, 2))}
+        </span>
+        <span className="list-name">
+          <strong>
+            {a.name}
+            {a.category === "stock" && !!a.is_dividend && (
+              <span
+                className="dividend-list-badge"
+                title="Dividendes : moyenne supérieure à 4 % sur les trois dernières années civiles complètes disponibles (versements bruts rapportés aux cours précédant les détachements)"
+                aria-label="Action à dividende"
+              >
+                D
+              </span>
+            )}
+          </strong>
+          <small>
+            {a.id.startsWith("yf-")
+              ? a.id.slice(3).toUpperCase()
+              : a.metric === "yield"
+                ? "Souverain · %"
+                : a.unit}
+            {a.category === "stock" && ` · ${stockCountry(a)}`}
+            {a.category === "currency" && ` · ${currencyCountry(a.id)}`}
+          </small>
+        </span>
+        <span className="list-value">
+          {a.category === "bond"
+            ? `${number(a.last_value)} %`
+            : number(a.last_value, a.last_value < 1 ? 3 : 2)}
+          {catalogue && (
+            <small>
+              {a.metric === "yield" ? "Taux" : a.unit} · {date(a.last_date)}
+            </small>
+          )}
+        </span>
+        {catalogue && !compact && (
+          <span className="card-history">
+            <span>Depuis le {date(a.first_date)}</span>
+            <span>
+              {number(a.points, 0)} {a.points === 1 ? "relevé" : "relevés"}
+            </span>
+          </span>
+        )}
+      </Link>
+      <button
+        className={`favorite-button ${favorite ? `is-favorite ${favorite}` : ""}`}
+        aria-label={favoriteLabel(favorite, a.name)}
+        title={favoriteLabel(favorite, a.name)}
+        aria-pressed={!!favorite}
+        onClick={() => onToggleFavorite(a.id)}
+      >
+        <Icon name="star" size={15} />
+      </button>
+    </div>
   );
 });

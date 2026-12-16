@@ -230,3 +230,59 @@ test("portfolio analytics refresh when provider data changes without a quantity 
   await page.clock.fastForward(15000);
   await expect.poll(() => analyticsRequests).toBeGreaterThan(previous);
 });
+
+test("an identical history revision keeps the existing chart canvas", async ({
+  page,
+}) => {
+  const { historyRequests } = await mockApi(page);
+  let revision = "initial";
+  await page.route("**/api/assets", (route) =>
+    route.fulfill({ json: [{ ...stock, data_revision: revision }] }),
+  );
+  await page.clock.install();
+  await page.goto("/assets/" + stock.id);
+  const canvas = page.locator(".history-chart canvas").first();
+  await expect(canvas).toBeVisible();
+  await page.clock.runFor(500);
+  const original = await canvas.elementHandle();
+  const initial = historyRequests.length;
+  revision = "new";
+  await page.clock.fastForward(15000);
+  await expect.poll(() => historyRequests.length).toBe(initial + 1);
+  await page.clock.runFor(500);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test("catalogue reuses unchanged data and accepts a new revision", async ({
+  page,
+}) => {
+  let changed = false;
+  let hits = 0;
+  await page.route("**/api/assets", (route) => {
+    if (route.request().headers()["if-none-match"] === '"v1"' && !changed) {
+      hits++;
+      return route.fulfill({ status: 304 });
+    }
+    return route.fulfill({
+      headers: { etag: changed ? '"v2"' : '"v1"' },
+      json: [
+        { ...stock, name: changed ? "Nouvelle valeur" : "Ancienne valeur" },
+      ],
+    });
+  });
+  await page.goto("/markets/stock");
+  await expect(
+    page.getByText("Ancienne valeur", { exact: true }).first(),
+  ).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Actualiser", exact: true });
+  await refresh.click();
+  await expect.poll(() => hits).toBeGreaterThan(0);
+  await expect(
+    page.getByText("Ancienne valeur", { exact: true }).first(),
+  ).toBeVisible();
+  changed = true;
+  await refresh.click();
+  await expect(
+    page.getByText("Nouvelle valeur", { exact: true }).first(),
+  ).toBeVisible();
+});

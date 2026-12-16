@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import type { Asset } from "../../lib/types";
 import { type MomentumStock } from "./score";
@@ -16,10 +16,20 @@ function useCategoryScores(assets: Asset[], category: MomentumCategory) {
   const { benchmark, weights } = useMomentumSettings(category);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
-  const revision = JSON.stringify(
-    assets
-      .filter((a) => a.category === category)
-      .map((a) => [a.id, a.data_revision, a.last_date, a.last_value, a.points]),
+  const revision = useMemo(
+    () =>
+      JSON.stringify(
+        assets
+          .filter((a) => a.category === category)
+          .map((a) => [
+            a.id,
+            a.data_revision,
+            a.last_date,
+            a.last_value,
+            a.points,
+          ]),
+      ),
+    [assets, category],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -51,7 +61,10 @@ function useCategoryScores(assets: Asset[], category: MomentumCategory) {
     };
   }, [revision, benchmark, category]);
   return {
-    stocks: result?.universe ?? [],
+    stocks: useMemo(
+      () => new Map(result?.universe?.map((stock) => [stock.id, stock])),
+      [result],
+    ),
     weights,
     error,
     pending: !error && result?.status !== "ready",

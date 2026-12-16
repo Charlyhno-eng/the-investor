@@ -1,5 +1,18 @@
 import type { CSSProperties } from "react";
 const paths: Record<string, React.ReactNode> = {
+  sidebar: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M15 4v16" />
+    </>
+  ),
+  refresh: <path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6" />,
+  wallet: (
+    <>
+      <rect x="3" y="6" width="18" height="14" rx="3" />
+      <path d="M4 7l12-4v3m5 5h-5a2 2 0 0 0 0 4h5" />
+    </>
+  ),
   regression: (
     <>
       <path d="M3 20h18M4 20V4M6 17l14-12" />

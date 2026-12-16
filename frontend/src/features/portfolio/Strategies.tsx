@@ -1,3 +1,4 @@
+import { useLibrarySelection } from "../../lib/useLibrarySelection";
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { Asset } from "../../lib/types";
@@ -6,6 +7,7 @@ import { Sp500Workspace } from "./Sp500Workspace";
 import { downsideStrategy, type StrategyStore as Store } from "./useStrategies";
 
 export function StrategyLibrary({ store }: { store: Store }) {
+  const list = useLibrarySelection<HTMLDivElement>(store.selected.id);
   const [name, setName] = useState("");
   return (
     <aside className="asset-library strategy-library">
@@ -34,7 +36,7 @@ export function StrategyLibrary({ store }: { store: Store }) {
           Créer une stratégie
         </button>
       </form>
-      <div className="strategy-list">
+      <div ref={list} className="strategy-list">
         {[...store.strategies, downsideStrategy].map((strategy) => {
           const builtIn = strategy.id === downsideStrategy.id;
           return (

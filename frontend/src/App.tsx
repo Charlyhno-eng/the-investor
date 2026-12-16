@@ -1,3 +1,5 @@
+import { saveSetting } from "./lib/profile";
+import { useLibrarySelection } from "./lib/useLibrarySelection";
 import type { Scenario } from "./features/simulation/SimulationPanel";
 import { useStrategies } from "./features/portfolio/useStrategies";
 import { WatchlistPanel } from "./features/portfolio/WatchlistPanel";
@@ -7,13 +9,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Icon } from "./components/Icon";
 import { AssetLibrary } from "./features/assets/AssetLibrary";
 import { prepareAssetData } from "./features/assets/assetData";
-import { api } from "./lib/api";
+import { api, readJson } from "./lib/api";
 import { categories } from "./lib/format";
 import type { Asset, Category } from "./lib/types";
 import { useLoadingIndicator } from "./lib/useLoadingIndicator";
@@ -60,12 +63,15 @@ type Workspace = Category | Library | "strategy" | "simulation";
 
 export function App() {
   const strategies = useStrategies();
+  const { id: requestedId, categoryId } = useParams();
   const [simulationScenarios, setSimulationScenarios] = useState<Scenario[]>(
     [],
   );
   const [simulationScenario, setSimulationScenario] = useState("covid");
   const [simulationError, setSimulationError] = useState("");
   useEffect(() => {
+    if (categoryId !== "simulation" || simulationScenarios.length) return;
+    setSimulationError("");
     const controller = new AbortController();
     api<Scenario[]>("/simulation/scenarios", { signal: controller.signal })
       .then((scenarios) => {
@@ -81,12 +87,12 @@ export function App() {
         if (!controller.signal.aborted) setSimulationError(e.message);
       });
     return () => controller.abort();
-  }, []);
-  const { id: requestedId, categoryId } = useParams();
+  }, [categoryId, simulationScenarios.length]);
   const id = requestedId === "yf-ese.pa" ? "yf-psp5.pa" : requestedId;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const library = searchParams.get("library");
+  const catalogueTag = useRef<string | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
@@ -110,7 +116,7 @@ export function App() {
     const next = [...removedAssets, id];
     setRemovedAssets(next);
     try {
-      localStorage.setItem("investor-removed-assets", JSON.stringify(next));
+      saveSetting("investor-removed-assets", JSON.stringify(next));
       setFavoriteError("");
     } catch {
       setFavoriteError(
@@ -158,14 +164,13 @@ export function App() {
     () => new Set(held.map((asset) => asset.id)),
     [held],
   );
-  const portfolioCatalogue = useMemo(
-    () =>
-      assets.filter(
-        (asset) =>
-          !removedAssets.includes(asset.id) || portfolioAssetIds.has(asset.id),
-      ),
-    [assets, removedAssets, portfolioAssetIds],
-  );
+  const portfolioCatalogue = useMemo(() => {
+    if (!removedAssets.length) return assets;
+    const removed = new Set(removedAssets);
+    return assets.filter(
+      (asset) => !removed.has(asset.id) || portfolioAssetIds.has(asset.id),
+    );
+  }, [assets, removedAssets, portfolioAssetIds]);
   const missingPositions = useMemo(() => {
     const known = new Set(assets.map((asset) => asset.id));
     return Object.entries(quantities)
@@ -180,7 +185,7 @@ export function App() {
       else next[id] = next[id] === "gold" ? "silver" : "gold";
       setFavorites(next);
       try {
-        localStorage.setItem("investor-favorites", JSON.stringify(next));
+        saveSetting("investor-favorites", JSON.stringify(next));
         setFavoriteError("");
       } catch {
         setFavoriteError(
@@ -195,7 +200,7 @@ export function App() {
     setRemovedAssets((current) => {
       const next = current.filter((id) => id !== assetId);
       try {
-        localStorage.setItem("investor-removed-assets", JSON.stringify(next));
+        saveSetting("investor-removed-assets", JSON.stringify(next));
       } catch {
         setFavoriteError(
           "L’action est restaurée pour cette session, mais son enregistrement local a échoué.",
@@ -209,27 +214,44 @@ export function App() {
   const open = useCallback(() => setAdding(true), []);
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
-    api<Asset[]>("/assets", { signal: controller.signal })
-      .then((next) => {
+    let pending = false;
+    async function readCatalogue() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const tag = catalogueTag.current;
+        const response = await fetch("/api/assets", {
+          signal: controller.signal,
+          cache: "no-store",
+          headers: tag ? { "If-None-Match": tag } : {},
+        });
         if (controller.signal.aborted) return;
-        setAssets((current) =>
-          JSON.stringify(current) === JSON.stringify(next) ? current : next,
-        );
-      })
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(e.message);
-      })
-      .finally(() => {
+        if (tag && response.status === 304) {
+          setError("");
+          return;
+        }
+        const next = await readJson<Asset[]>(response);
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(next)) throw new Error("Catalogue indisponible.");
+        catalogueTag.current = response.headers.get("etag");
+        setError("");
+        setAssets(next);
+      } catch (e) {
+        if (!controller.signal.aborted) setError((e as Error).message);
+      } finally {
+        pending = false;
         if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+      }
+    }
+    void readCatalogue();
+    const interval = setInterval(readCatalogue, 15000);
+    document.addEventListener("visibilitychange", readCatalogue);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", readCatalogue);
+    };
   }, [revision]);
-  // Poll only the local catalogue so queued imports appear after the dialog is closed.
-  useEffect(() => {
-    const interval = setInterval(refresh, 15000);
-    return () => clearInterval(interval);
-  }, [refresh]);
   const selected = (
     library === "portfolio" ? portfolioCatalogue : visibleAssets
   ).find((a) => a.id === id);
@@ -248,25 +270,42 @@ export function App() {
     category = categoryId;
   else if (market) category = market.id;
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [categoryId, id, library]);
+
+  const [collapsed, setCollapsed] = useState<Workspace>();
+  const catalogue = !id && !!market;
+  const hidden = !catalogue && collapsed === category;
+  const scenarioList = useLibrarySelection<HTMLDivElement>(
+    category === "simulation" && simulationScenarios.length
+      ? simulationScenario
+      : undefined,
+  );
+  const revealLibrary = useCallback(() => setCollapsed(undefined), []);
   function choose(value: Workspace) {
+    revealLibrary();
     navigate(`/markets/${value}`);
   }
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Link to="/" className="brand">
-          <img
-            className="brand-mark"
-            src="/logo.svg"
-            alt=""
-            width="32"
-            height="32"
-          />
-          the investor<span className="brand-period">.</span>
-        </Link>
-      </header>
-      <div className="app-body">
+    <div
+      className={`app-shell${catalogue ? " catalogue" : ""}${hidden ? " library-closed" : ""}`}
+    >
+      <div className="navigation">
+        <header className="app-header">
+          <Link to="/" className="brand" aria-label="the investor.">
+            <img
+              className="brand-mark"
+              src="/logo.svg"
+              alt=""
+              width="32"
+              height="32"
+            />
+            the investor<span className="brand-period">.</span>
+          </Link>
+        </header>
         <nav className="category-rail" aria-label="Catégories d’actifs">
+          <span className="nav-label">Personnel</span>
           {(["portfolio", "watchlist"] as const).map((view) => (
             <button
               key={view}
@@ -283,7 +322,7 @@ export function App() {
               </span>
             </button>
           ))}
-          <div className="rail-divider" role="separator" />
+          <span className="nav-label">Outils</span>
           <button
             aria-label="Stratégie"
             title="Stratégie"
@@ -307,7 +346,7 @@ export function App() {
             <Icon name="simulation" size={21} />
             <span>Simulation</span>
           </button>
-          <div className="rail-divider" role="separator" />
+          <span className="nav-label">Marchés</span>
           {categories.map((c) => (
             <button
               key={c.id}
@@ -323,14 +362,32 @@ export function App() {
             </button>
           ))}
         </nav>
+      </div>
+      {!catalogue && (
+        <button
+          className="library-toggle"
+          aria-label={hidden ? "Afficher le volet" : "Masquer le volet"}
+          title={hidden ? "Afficher le volet" : "Masquer le volet"}
+          aria-expanded={!hidden}
+          aria-controls="library"
+          onClick={() => setCollapsed(hidden ? undefined : category)}
+        >
+          <Icon name="sidebar" size={18} />
+          <span>{hidden ? "Afficher" : "Masquer"} le volet</span>
+        </button>
+      )}
+      <div id="library" hidden={hidden} role={catalogue ? "main" : undefined}>
         {category === "simulation" ? (
-          <aside className="asset-library simulation-intro">
+          <aside
+            aria-label="Scénarios"
+            className="asset-library simulation-intro"
+          >
             {simulationError && (
               <p role="alert" className="error">
                 {simulationError}
               </p>
             )}
-            <div className="simulation-scenario-list">
+            <div ref={scenarioList} className="simulation-scenario-list">
               {simulationScenarios.map((scenario) => (
                 <button
                   key={scenario.id}
@@ -368,89 +425,91 @@ export function App() {
             showLoading={showLoading}
             error={error}
             onPrepareAsset={prepareAsset}
+            onReveal={revealLibrary}
+            catalogue={catalogue}
             onAdd={open}
             onRetry={refresh}
           />
         )}
-        <main className="main-workspace">
-          {(favoriteError || quantityError) && (
-            <p role="alert" className="error">
-              {favoriteError || quantityError}
-            </p>
-          )}
-          {category === "simulation" ? (
-            <Suspense key="SimulationPanel" fallback={null}>
-              <SimulationPanel
-                strategies={strategies.strategies}
-                key={simulationScenario}
-                watchlistIds={watched.map((a) => a.id)}
-                scenarios={simulationScenarios}
-                scenario={simulationScenario}
-                assets={portfolioCatalogue}
-                portfolioIds={[...portfolioAssetIds]}
-                quantities={quantities}
-              />
-            </Suspense>
-          ) : category === "strategy" && !selected ? (
-            <Suspense key="StrategyWorkspace" fallback={null}>
-              <StrategyWorkspace
-                store={strategies}
-                eligibleAssetIds={tracked.map((a) => a.id)}
-                assets={visibleAssets}
-                onImport={open}
-              />
-            </Suspense>
-          ) : selected ? (
-            <Suspense key="AssetDetail" fallback={null}>
-              <AssetDetail
-                key={selected.id}
-                asset={selected}
-                assets={visibleAssets}
-                favorite={favorites[selected.id]}
-                onToggleFavorite={() => toggleFavorite(selected.id)}
-                onRemove={() => removeAsset(selected.id)}
-              />
-            </Suspense>
-          ) : !id && category === "watchlist" ? (
-            <WatchlistPanel assets={watched} />
-          ) : !id && category === "portfolio" ? (
-            <PortfolioPanel
-              validationAssets={visibleAssets}
-              assets={held}
+      </div>
+      <div className="main-workspace" role={catalogue ? undefined : "main"}>
+        {(favoriteError || quantityError) && (
+          <p role="alert" className="error">
+            {favoriteError || quantityError}
+          </p>
+        )}
+        {category === "simulation" ? (
+          <Suspense key="SimulationPanel" fallback={null}>
+            <SimulationPanel
+              strategies={strategies.strategies}
+              key={simulationScenario}
+              watchlistIds={watched.map((a) => a.id)}
+              scenarios={simulationScenarios}
+              scenario={simulationScenario}
+              assets={portfolioCatalogue}
+              portfolioIds={[...portfolioAssetIds]}
               quantities={quantities}
-              onQuantity={updateQuantity}
-              missingPositions={loading ? [] : missingPositions}
-              journal={{
-                state: journal,
-                assets: portfolioCatalogue,
-                recordTrade,
-                recordAverageCost,
-              }}
             />
-          ) : (
-            <div className="workspace-empty" aria-busy={loading}>
-              <Icon name="layers" size={36} />
-              <h1>
-                {loading
-                  ? showLoading
-                    ? "Chargement des marchés…"
-                    : null
-                  : "Votre espace de recherche"}
-              </h1>
-              {!loading && !error && (
-                <>
-                  <p>
-                    Choisissez un actif dans la bibliothèque pour consulter son
-                    historique.
-                  </p>
-                  <button className="secondary-button" onClick={refresh}>
-                    Actualiser
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </main>
+          </Suspense>
+        ) : category === "strategy" && !selected ? (
+          <Suspense key="StrategyWorkspace" fallback={null}>
+            <StrategyWorkspace
+              store={strategies}
+              eligibleAssetIds={tracked.map((a) => a.id)}
+              assets={visibleAssets}
+              onImport={open}
+            />
+          </Suspense>
+        ) : selected ? (
+          <Suspense key="AssetDetail" fallback={null}>
+            <AssetDetail
+              key={selected.id}
+              asset={selected}
+              assets={visibleAssets}
+              favorite={favorites[selected.id]}
+              onToggleFavorite={() => toggleFavorite(selected.id)}
+              onRemove={() => removeAsset(selected.id)}
+            />
+          </Suspense>
+        ) : !id && category === "watchlist" ? (
+          <WatchlistPanel assets={watched} />
+        ) : !id && category === "portfolio" ? (
+          <PortfolioPanel
+            validationAssets={visibleAssets}
+            assets={held}
+            quantities={quantities}
+            onQuantity={updateQuantity}
+            missingPositions={loading ? [] : missingPositions}
+            journal={{
+              state: journal,
+              assets: portfolioCatalogue,
+              recordTrade,
+              recordAverageCost,
+            }}
+          />
+        ) : catalogue ? null : (
+          <div className="workspace-empty" aria-busy={loading}>
+            <Icon name="layers" size={36} />
+            <h1>
+              {loading
+                ? showLoading
+                  ? "Chargement des marchés…"
+                  : null
+                : "Votre espace de recherche"}
+            </h1>
+            {!loading && !error && (
+              <>
+                <p>
+                  Choisissez un actif dans la bibliothèque pour consulter son
+                  historique.
+                </p>
+                <button className="secondary-button" onClick={refresh}>
+                  Actualiser
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
       {adding && (
         <Suspense fallback={null}>

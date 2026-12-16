@@ -14,7 +14,12 @@ from investor.db import connect
 from investor.portfolio import etf_switch, momentum_rotation, psp5_agreement
 from investor.portfolio.performance import optimize_weights
 from investor.portfolio.research import residual_diagnostics, shrunk_covariance
-from investor.portfolio.reversion import regression_z, reversion_exits, reversion_orders
+from investor.portfolio.reversion import (
+    daily_regression,
+    regression_z,
+    reversion_exits,
+    reversion_orders,
+)
 from investor.portfolio.risk_parity import risk_contributions as measured_risk
 from investor.portfolio.risk_parity import risk_parity_weights
 from investor.portfolio.statistics import curve_metrics, factor_regression
@@ -77,9 +82,17 @@ def rebalance(values, cash, target, fee):
     """Self-financing trade, charging both purchases and sales, including entry."""
     wealth = float(values.sum() + cash)
     low, high = 0.0, wealth
+    single = len(values) == 1
+    if single:
+        weight, old = float(target[0]), float(values[0])
     for _ in range(60):
         net = (low + high) / 2
-        if net + fee * np.abs(net * target - values).sum() > wealth:
+        if net == low or net == high:
+            break
+        traded = (
+            abs(net * weight - old) if single else np.abs(net * target - values).sum()
+        )
+        if net + fee * traded > wealth:
             high = net
         else:
             low = net
@@ -232,15 +245,12 @@ def validation_data(
             "status": "insufficient",
             "message": "Les cours de signal doivent être positifs et finis.",
         }
-    tradable = np.array(
+    tradable = np.column_stack(
         [
-            [
-                d in h
-                if a.get("frequency", "daily") == "daily"
-                else bool(h) and min(h) <= d
-                for a, h in zip(assets, histories, strict=True)
-            ]
-            for d in days
+            [day in history for day in days]
+            if asset.get("frequency", "daily") == "daily"
+            else np.isfinite(aligned[:, j])
+            for j, (asset, history) in enumerate(zip(assets, histories, strict=True))
         ]
     )
     passive = np.array(
@@ -253,12 +263,6 @@ def validation_data(
     if rotation:
         rotation_quotes = [sorted(h) for h in histories]
         rotation_ids = [a["id"] for a in assets]
-    elif downside:
-        matured = np.arange(len(days))[:, None] >= psp5_agreement.WINDOW
-    else:
-        matured = maturities(
-            histories, days, months=training_months, min_observations=min_observations
-        )
     scale = request.initial_capital / 100
     instruments = [
         *[dict(a) for a in assets],
@@ -312,6 +316,22 @@ def validation_data(
         for i in signals
         if i + request.execution_delay < len(days)
     }
+    if downside:
+        matured = np.arange(len(days))[:, None] >= psp5_agreement.WINDOW
+    elif not rotation:
+        # Only the daily strategies consult eligibility between quarter ends.
+        checks = (
+            range(first, len(days))
+            if request.mode in ("mean_reversion", "etf_switch")
+            else list(events.values())
+        )
+        matured = np.zeros_like(tradable)
+        matured[checks] = maturities(
+            histories,
+            [days[i] for i in checks],
+            months=training_months,
+            min_observations=min_observations,
+        )
     keys = ("strategy", "equal", "eligible_equal", "buy_hold", "benchmark")
     count = len(assets)
     books = {key: (np.zeros(1 if key == "benchmark" else count), 100.0) for key in keys}
@@ -321,11 +341,17 @@ def validation_data(
     exposed_capital_days = dict.fromkeys(keys, 0.0)
     equity, folds, active = [], [], None
     snapshots = {}
+    signal_dates = set(events.values())
+    # execution_prices already contains adjusted prices for fractional assets.
+    growths = execution_prices[first + 1 :] / execution_prices[first:-1]
+    payout_dates = np.any(distributions != 0, axis=1)
     transactions = []
     position_traces = []
     cost_basis = np.zeros(count)
     received_dividends = np.zeros(count)
     strategy_entered = False
+    if request.mode == "mean_reversion":
+        daily_scores = daily_regression(signal_prices, dates)
     reversion_peaks = np.full(count, np.nan)
     passive_entered = np.zeros(count, dtype=bool)
     buy_hold_entered = np.zeros(count, dtype=bool)
@@ -444,44 +470,36 @@ def validation_data(
             active["risk_contributions_end"] = actual_risk()
         active["end"] = end
         active["complete"] = complete
+        closing = wealths()
         active["returns"] = {
-            key: wealths()[key] / active["capital_before"][key] - 1 for key in keys
+            key: closing[key] / active["capital_before"][key] - 1 for key in keys
         }
         folds.append(active.copy())
 
     for i in range(first, len(days)):
-        # Snapshot the previous close BEFORE applying the execution-day return.
-        signal_values, signal_cash = books["strategy"]
-        signal_total = float(signal_values.sum() + signal_cash)
-        current = (
-            signal_values / signal_total
-            if signal_values.sum() > 0
-            else np.full(count, 1 / count)
-        )
         if i > first:
             interval_days = (dates[i] - dates[i - 1]).days
             # Exclude the shared wait from the signal to the first execution.
             if i > first + 1:
                 for key, (values, cash) in books.items():
-                    total = float(values.sum() + cash)
-                    exposed_capital_days[key] += interval_days * float(
-                        np.clip(values.sum() / total, 0, 1)
+                    invested = values.sum()
+                    total = float(invested + cash)
+                    exposure = float(invested / total)
+                    exposed_capital_days[key] += interval_days * min(
+                        max(exposure, 0.0), 1.0
                     )
-            growth = prices[i] / prices[i - 1]
-            raw_growth = execution_prices[i] / execution_prices[i - 1]
+            growth = growths[i - first - 1]
             for key, (values, cash) in books.items():
                 columns = slice(-1, None) if key == "benchmark" else slice(None, -1)
-                mask = whole[columns]
-                previous_units = values * scale / execution_prices[i - 1, columns]
-                payout = previous_units * distributions[i, columns] / scale
-                new_values = values * np.where(
-                    mask, raw_growth[columns], growth[columns]
-                )
-                books[key] = new_values, cash + float(payout.sum())
-                if key == "strategy":
-                    received_dividends += payout * scale
+                if payout_dates[i]:
+                    previous_units = values * scale / execution_prices[i - 1, columns]
+                    payout = previous_units * distributions[i, columns] / scale
+                    cash += float(payout.sum())
+                    if key == "strategy":
+                        received_dividends += payout * scale
+                books[key] = values * growth[columns], cash
         if i in events:
-            signal_values, signal_cash = snapshots[events[i]]
+            signal_values, signal_cash = snapshots.pop(events[i])
             signal_total = float(signal_values.sum() + signal_cash)
             current = (
                 signal_values / signal_total
@@ -688,7 +706,7 @@ def validation_data(
                 else:
                     turnovers[key] += turnover
                 active["costs"][key], active["turnover"][key] = cost, turnover
-        if i > first:
+        if i > first and not buy_hold_entered.all():
             # Each buy-and-hold sleeve retains its initial budget until listing.
             before, cash = books["buy_hold"]
             values = before.copy()
@@ -707,7 +725,7 @@ def validation_data(
                     active["turnover"]["buy_hold"] += amount / 100
             books["buy_hold"] = values, cash
         if request.mode == "mean_reversion" and i >= first + request.execution_delay:
-            scores = regression_z(signal_prices, dates, i - request.execution_delay)
+            scores = daily_scores(i - request.execution_delay)
             before, cash = books["strategy"]
             values = before.copy()
             for j in np.flatnonzero(
@@ -798,7 +816,7 @@ def validation_data(
                 prior_weight = etf_values[0] / (etf_values[0] + etf_cash[0])
             # Mirror the consolidated book's prices and cash distributions.
             etf_cash += etf_values * distributions[i, 0] / execution_prices[i - 1, 0]
-            etf_values *= raw_growth[0] if whole[0] else growth[0]
+            etf_values *= growth[0]
             signal = i - 1
             scheduled = (
                 days[signal][:7] != days[signal - 1][:7],
@@ -906,7 +924,8 @@ def validation_data(
                     if active is not None:
                         active["costs"]["strategy"] += cost
                         active["turnover"]["strategy"] += turn
-        snapshots[i] = (books["strategy"][0].copy(), books["strategy"][1])
+        if i in signal_dates:
+            snapshots[i] = (books["strategy"][0].copy(), books["strategy"][1])
         equity.append({"time": days[i], **wealths()})
     finish(days[-1], False)
     if rotation and not any(

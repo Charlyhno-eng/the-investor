@@ -7,24 +7,45 @@ import numpy as np
 from investor.assets.momentum import months_before
 
 
+def _window_start(dates, signal, months=36, min_observations=501):
+    cutoff = months_before(dates[signal], months)
+    lower = bisect_left(dates, cutoff)
+    if signal + 1 - lower < min_observations or (dates[lower] - cutoff).days > 7:
+        return None
+    return lower
+
+
 def regression_z(prices, dates, signal, *, months=36, min_observations=501):
     """Fit a calendar window through the known close; default remains three years."""
-    lower = bisect_left(dates, months_before(dates[signal], months))
+    lower = _window_start(dates, signal, months, min_observations)
+    if lower is None:
+        return [None] * prices.shape[1]
     x = np.array([(d - dates[lower]).days / 365.25 for d in dates[lower : signal + 1]])
     y = np.log(prices[lower : signal + 1])
-    if (
-        len(x) < min_observations
-        or (dates[lower] - months_before(dates[signal], months)).days > 7
-    ):
-        return [None] * prices.shape[1]
     centered = x - x.mean()
     return log_regression_scores(y, centered)
+
+
+def daily_regression(prices, dates):
+    """Reuse calendar and log prices across overlapping three-year windows."""
+    ordinal = np.array([day.toordinal() for day in dates])
+    logs = np.log(prices)
+
+    def scores(signal):
+        lower = _window_start(dates, signal)
+        if lower is None:
+            return [None] * prices.shape[1]
+        x = (ordinal[lower : signal + 1] - ordinal[lower]) / 365.25
+        return log_regression_scores(logs[lower : signal + 1], x - x.mean())
+
+    return scores
 
 
 def log_regression_scores(y, centered):
     """Shared OLS arithmetic for raw and calendar-prepared regression windows."""
     valid = np.all(np.isfinite(y), axis=0)
-    y = np.where(valid, y, 0.0)
+    if not valid.all():
+        y = np.where(valid, y, 0.0)
     mean = y.mean(axis=0)
     slope = centered @ (y - mean) / (centered @ centered)
     residuals = y - (mean + centered[:, None] * slope)

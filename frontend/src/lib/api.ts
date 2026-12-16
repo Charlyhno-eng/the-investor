@@ -3,6 +3,10 @@ export async function api<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const response = await fetch(`/api${path}`, options);
+  return readJson<T>(response);
+}
+
+export async function readJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = body?.detail;

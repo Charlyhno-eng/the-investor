@@ -1,5 +1,8 @@
-import { BankAccounts } from "./BankAccounts";
-import { PortfolioTracker, type JournalControls } from "./PortfolioTracker";
+import { saveSetting } from "../../lib/profile";
+import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
+import { Link } from "react-router";
+
+import type { JournalControls } from "./PortfolioTracker";
 import {
   readBankAccounts,
   bankAccountsKey,
@@ -7,7 +10,7 @@ import {
 } from "./bankAccounts";
 import { PortfolioPrediction } from "./PortfolioPrediction";
 import { PositionsTable } from "./PositionsTable";
-import { CorrelationPanel } from "./CorrelationPanel";
+
 import type { Quantities } from "./quantities";
 import type { PortfolioResult as Result } from "./types";
 import { sectorInfo } from "../../lib/sectors";
@@ -31,6 +34,21 @@ import { today } from "./portfolioJournal";
 import { PositionsHistory } from "./PositionsHistory";
 import { valueJournal } from "./portfolioJournal";
 import { usePortfolioValuation } from "./usePortfolioValuation";
+const PortfolioTracker = lazy(() =>
+  import("./PortfolioTracker").then(({ PortfolioTracker }) => ({
+    default: PortfolioTracker,
+  })),
+);
+const BankAccounts = lazy(() =>
+  import("./BankAccounts").then(({ BankAccounts }) => ({
+    default: BankAccounts,
+  })),
+);
+const CorrelationPanel = lazy(() =>
+  import("./CorrelationPanel").then(({ CorrelationPanel }) => ({
+    default: CorrelationPanel,
+  })),
+);
 const VolatilityPanel = lazy(() =>
   import("../volatility/VolatilityPanel").then(({ VolatilityPanel }) => ({
     default: VolatilityPanel,
@@ -94,7 +112,7 @@ export function PortfolioPanel({
   function updateBankAccounts(accounts: BankAccount[]) {
     setBankAccounts(accounts);
     try {
-      localStorage.setItem(bankAccountsKey, JSON.stringify(accounts));
+      saveSetting(bankAccountsKey, JSON.stringify(accounts));
       setBankError("");
     } catch {
       setBankError(
@@ -110,6 +128,7 @@ export function PortfolioPanel({
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const showLoading = useLoadingIndicator(loading);
   const [revision, setRevision] = useState(0);
   const [deviations, setDeviations] = useState<
     {
@@ -219,7 +238,9 @@ export function PortfolioPanel({
             );
           timer = setTimeout(load, 2000);
         } else {
-          setResult(data);
+          setResult((current) =>
+            JSON.stringify(current) === JSON.stringify(data) ? current : data,
+          );
           setLoading(false);
         }
       } catch (e) {
@@ -378,6 +399,9 @@ export function PortfolioPanel({
             <Icon name="layers" size={24} />
           </span>
           <div>
+            <span className="eyebrow">
+              {simulation ? "STRATÉGIE PERSONNELLE" : "VUE D’ENSEMBLE"}
+            </span>
             <h1>{title}</h1>
           </div>
         </div>
@@ -403,16 +427,25 @@ export function PortfolioPanel({
           aria-label="Synthèse du compte"
         >
           <div className="portfolio-summary-total">
-            <span>{partial ? "Patrimoine renseigné" : "Patrimoine total"}</span>
+            <span>
+              <Icon name="wallet" size={18} />
+              {partial ? "Patrimoine renseigné" : "Patrimoine total"}
+            </span>
             <strong>{showKnownTotal ? money(knownTotal) : "—"}</strong>
           </div>
           <dl className="account-history-summary">
             <div>
-              <dt>Titres</dt>
+              <dt>
+                <Icon name="stock" size={16} />
+                Titres
+              </dt>
               <dd>{titleValue === undefined ? "—" : money(titleValue)}</dd>
             </div>
             <div>
-              <dt>Liquidités courtier</dt>
+              <dt>
+                <Icon name="currency" size={16} />
+                Liquidités courtier
+              </dt>
               <dd>
                 {brokerCash === undefined ? "—" : money(brokerCash)}
                 <button
@@ -440,7 +473,10 @@ export function PortfolioPanel({
               </dd>
             </div>
             <div>
-              <dt>Comptes bancaires</dt>
+              <dt>
+                <Icon name="bond" size={16} />
+                Comptes bancaires
+              </dt>
               <dd>{money(bankTotal)}</dd>
             </div>
           </dl>
@@ -470,7 +506,7 @@ export function PortfolioPanel({
           tab !== "bank-accounts" &&
           analysisView !== "prediction" &&
           tab !== "tracking" &&
-          loading && (
+          showLoading && (
             <p role="status">Actualisation des valeurs du portefeuille…</p>
           )}
         {!validationActive &&
@@ -492,10 +528,18 @@ export function PortfolioPanel({
           tab !== "bank-accounts" &&
           tab !== "tracking" &&
           !assets.length && (
-            <p>
-              {simulation
-                ? "Ajoutez des actifs à cette stratégie pour commencer."
-                : "Ajoutez une étoile or à vos actifs détenus pour commencer."}
+            <p className="portfolio-guidance">
+              <Icon name="star" size={18} />
+              <span>
+                {simulation
+                  ? "Ajoutez des actifs à cette stratégie pour commencer."
+                  : "Ajoutez une étoile or à vos actifs détenus pour commencer."}
+              </span>
+              {!simulation && (
+                <Link to="/markets/stock">
+                  Explorer les actions <Icon name="arrow" size={16} />
+                </Link>
+              )}
             </p>
           )}
         {!simulation && bankError && (
@@ -513,15 +557,19 @@ export function PortfolioPanel({
           />
         )}
         {tab === "tracking" && journal && (
-          <PortfolioTracker journal={journal} quantities={quantities} />
+          <Suspense fallback={null}>
+            <PortfolioTracker journal={journal} quantities={quantities} />
+          </Suspense>
         )}
         {tab === "bank-accounts" && !simulation && (
-          <BankAccounts
-            key={cashEditor?.revision ?? 0}
-            accounts={bankAccounts}
-            onChange={updateBankAccounts}
-            initialEditor={cashEditor?.target}
-          />
+          <Suspense fallback={null}>
+            <BankAccounts
+              key={cashEditor?.revision ?? 0}
+              accounts={bankAccounts}
+              onChange={updateBankAccounts}
+              initialEditor={cashEditor?.target}
+            />
+          </Suspense>
         )}
         <TabPanel
           id="portfolio-analysis"
@@ -545,11 +593,13 @@ export function PortfolioPanel({
             </Suspense>
           )}
           {includeCorrelation && (
-            <CorrelationPanel
-              correlation={result?.correlation}
-              years={years}
-              onYearsChange={setYears}
-            />
+            <Suspense fallback={null}>
+              <CorrelationPanel
+                correlation={result?.correlation}
+                years={years}
+                onYearsChange={setYears}
+              />
+            </Suspense>
           )}
         </TabPanel>
         {simulation &&
@@ -574,80 +624,88 @@ export function PortfolioPanel({
               </Suspense>
             </div>
           ))}
-        {tab === "positions" && journalState && (
-          <PositionsHistory
-            journal={journalState}
-            revision={historyRevision}
-            value={titleValue}
-            openingValue={historyOpeningValue}
-          />
-        )}
-        {tab === "positions" &&
-          (simulation ? (
-            <section
-              className="portfolio-content"
-              aria-label="Positions détenues"
-            >
-              <h2>Positions</h2>
-              {positionTable}
-            </section>
-          ) : (
-            <details
-              className="portfolio-content positions-disclosure"
-              onToggle={(event) => setPositionsOpen(event.currentTarget.open)}
-            >
-              <summary>
-                <span>Liste des positions</span>
-                <small>{assets.length}</small>
-              </summary>
-              {positionTable}
-            </details>
-          ))}
-        {tab === "positions" && (
-          <>
-            <section
-              className="portfolio-content portfolio-allocation"
-              aria-label="Répartition du portefeuille"
-            >
-              <div className="portfolio-section-heading">
-                <div>
-                  <h2>
-                    Répartition par{" "}
-                    {allocationView === "assets" ? "actif" : "secteur"}
-                  </h2>
+        <div
+          className={
+            tab === "positions" && !simulation
+              ? "positions-dashboard"
+              : undefined
+          }
+        >
+          {tab === "positions" && journalState && (
+            <PositionsHistory
+              journal={journalState}
+              revision={historyRevision}
+              value={titleValue}
+              openingValue={historyOpeningValue}
+            />
+          )}
+          {tab === "positions" &&
+            (simulation ? (
+              <section
+                className="portfolio-content"
+                aria-label="Positions détenues"
+              >
+                <h2>Positions</h2>
+                {positionTable}
+              </section>
+            ) : (
+              <details
+                className="portfolio-content positions-disclosure"
+                onToggle={(event) => setPositionsOpen(event.currentTarget.open)}
+              >
+                <summary>
+                  <span>Liste des positions</span>
+                  <small>{assets.length}</small>
+                </summary>
+                {positionTable}
+              </details>
+            ))}
+          {tab === "positions" && (
+            <>
+              <section
+                className="portfolio-content portfolio-allocation"
+                aria-label="Répartition du portefeuille"
+              >
+                <div className="portfolio-section-heading">
+                  <div>
+                    <h2>
+                      Répartition par{" "}
+                      {allocationView === "assets" ? "actif" : "secteur"}
+                    </h2>
+                  </div>
+                  <label className="allocation-view-control">
+                    <span>Afficher par</span>
+                    <select
+                      aria-label="Répartition par"
+                      value={allocationView}
+                      onChange={(e) => setAllocationView(e.target.value)}
+                    >
+                      <option value="assets">Actif</option>
+                      <option value="sectors">Secteur</option>
+                    </select>
+                  </label>
                 </div>
-              </div>
-              <label className="allocation-view-control">
-                Afficher par{" "}
-                <select
-                  aria-label="Répartition par"
-                  value={allocationView}
-                  onChange={(e) => setAllocationView(e.target.value)}
-                >
-                  <option value="assets">Actif</option>
-                  <option value="sectors">Secteur</option>
-                </select>
-              </label>
-              {displayedResult?.positions.length ? (
-                <AllocationChart
-                  key={allocationView}
-                  positions={
-                    allocationView === "assets"
-                      ? displayedResult.positions
-                      : sectorPositions
-                  }
-                  label={allocationView === "assets" ? "ACTIF" : "SECTEUR"}
-                  total={displayedResult.total}
-                />
-              ) : (
-                <div className="portfolio-empty">
-                  Renseignez vos quantités dans Positions pour afficher la
-                  répartition.
-                </div>
-              )}
-            </section>
-          </>
-        )}
+                {displayedResult?.positions.length ? (
+                  <AllocationChart
+                    key={allocationView}
+                    positions={
+                      allocationView === "assets"
+                        ? displayedResult.positions
+                        : sectorPositions
+                    }
+                    label={allocationView === "assets" ? "ACTIF" : "SECTEUR"}
+                    total={displayedResult.total}
+                  />
+                ) : (
+                  <div className="portfolio-empty">
+                    Renseignez vos quantités dans Positions pour afficher la
+                    répartition.
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
         {!validationActive &&
           tab !== "bank-accounts" &&
           tab !== "volatility" &&

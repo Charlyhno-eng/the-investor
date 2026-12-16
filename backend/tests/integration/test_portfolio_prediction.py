@@ -80,3 +80,16 @@ def test_prediction_loads_only_model_window(client):
     assert points[0]["time"] == months_before(today, 36).isoformat()
     assert points[-1]["time"] == today.isoformat()
     assert len(points) < 1100
+
+
+def test_prediction_compression_preserves_all_points(client):
+    api, days = client
+    seed(days, "a")
+    payload = {"holdings": [{"asset_id": "a", "quantity": 1}]}
+    url = "/api/portfolio/prediction"
+    plain = api.post(url, json=payload, headers={"Accept-Encoding": "identity"})
+    zipped = api.post(url, json=payload, headers={"Accept-Encoding": "gzip"})
+    assert "content-encoding" not in plain.headers
+    assert zipped.headers["content-encoding"] == "gzip"
+    assert zipped.headers["vary"] == "Accept-Encoding"
+    assert zipped.content == plain.content

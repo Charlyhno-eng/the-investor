@@ -1,7 +1,9 @@
 """Frozen PSP5 downside filter and five advisory models. Signals are close-t only."""
 
+from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from math import isfinite
 
 import numpy as np
 from scipy.special import expit
@@ -55,7 +57,19 @@ def regression_scores(days, prices):
         )
 
 
-def targets(days, prices):
+@dataclass(frozen=True)
+class ExpertHistory:
+    weights: np.ndarray
+    prior: float
+    slow: bool
+    fast: tuple
+    active: tuple
+    low: tuple
+    evidence: tuple
+
+
+def expert_history(days, prices, prefix=None):
+    """Continue from a shared causal prefix, copying all mutable model states."""
     prices = np.asarray(prices, dtype=float)
     slow_z, fast_z = regression_scores(days, prices)
     returns = np.r_[0.0, np.diff(prices) / prices[:-1]]
@@ -65,6 +79,7 @@ def targets(days, prices):
     sigma = np.maximum(
         0.003, np.nan_to_num(np.sqrt(variance * 252 / 251), nan=0.16 / np.sqrt(252))
     )
+    start = 0
     prior = 0.8
     slow = False
     fast = [False, False]
@@ -72,19 +87,27 @@ def targets(days, prices):
     low = [prices[0], prices[0]]
     evidence = [0.0, 0.0]
     experts = np.empty((5, len(prices)))
+    if prefix is not None:
+        start = prefix.weights.shape[1]
+        experts[:, :start] = prefix.weights
+        prior, slow = prefix.prior, prefix.slow
+        fast, active = list(prefix.fast), list(prefix.active)
+        low, evidence = list(prefix.low), list(prefix.evidence)
     log_likelihood = (
         np.log(1.5 / 0.7)
         - 0.5 * ((returns - 0.08 / 252) / (0.7 * sigma)) ** 2
         + 0.5 * ((returns + 0.12 / 252) / (1.5 * sigma)) ** 2
     )
-    for i, price in enumerate(prices):
-        if i and days[i][:7] != days[i - 1][:7] and np.isfinite(slow_z[i]):
+    standardized = returns / sigma
+    for i in range(start, len(prices)):
+        price = prices[i]
+        if i and days[i][:7] != days[i - 1][:7] and isfinite(slow_z[i]):
             slow = (
                 slow_z[i] <= 1.5
                 if slow
                 else slow_z[i] < -2 or slow_z[i - 1] < 0 <= slow_z[i]
             )
-        if i and i % 5 == 0 and np.isfinite(fast_z[i]):
+        if i and i % 5 == 0 and isfinite(fast_z[i]):
             for j, exit_z in enumerate((1.5, 2.0)):
                 fast[j] = (
                     fast_z[i] <= exit_z
@@ -97,7 +120,7 @@ def targets(days, prices):
         experts[1, i] = 0.9 * (1 if slow else 0.1) + 0.1 * (1 if fast[1] else 0.1)
         for j, threshold in enumerate((5, 8)):
             low[j] = price if active[j] else min(low[j], price)
-            evidence[j] = max(0.0, evidence[j] - returns[i] / sigma[i] - 0.1)
+            evidence[j] = max(0.0, evidence[j] - standardized[i] - 0.1)
             if active[j] and evidence[j] > threshold:
                 active[j], low[j] = False, price
             elif not active[j] and (
@@ -109,6 +132,16 @@ def targets(days, prices):
         prior = 0.98 * prior + 0.02 * (1 - prior)
         prior = expit(np.log(prior / (1 - prior)) + log_likelihood[i])
         experts[4, i] = 0.25 + 0.75 * prior
+    experts.flags.writeable = False
+    return ExpertHistory(
+        experts, prior, slow, tuple(fast), tuple(active), tuple(low), tuple(evidence)
+    )
+
+
+def targets(days, prices, *, prefix=None):
+    prices = np.asarray(prices, dtype=float)
+    experts = expert_history(days, prices, prefix).weights
+    returns = np.r_[0.0, np.diff(prices) / prices[:-1]]
     executed = np.pad(experts[:, :-1], ((0, 0), (1, 0)))
     held = np.pad(executed[:, :-1], ((0, 0), (1, 0)))
     logs = np.log1p(held * returns - 0.0012 * abs(executed - held))
@@ -128,41 +161,48 @@ def targets(days, prices):
     )
 
 
-def books(days, prices, start, capital, fee, whole):
+def books(days, prices, start, capital, fee, whole, *, target=None, prefix=None):
     """Two fresh accounts, next-close execution and no terminal liquidation."""
     prices = np.asarray(prices, dtype=float)
-    target = targets(days, prices)
-    cash = np.full(2, float(capital))
-    units = np.zeros(2)
+    if target is None:
+        target = targets(days, prices, prefix=prefix)
     costs = np.zeros(2)
     turnover = np.zeros(2)
-    entered = np.zeros(2, dtype=bool)
     curves = np.full((len(prices) - start, 2), float(capital))
+    if start + 1 >= len(prices):
+        return curves, costs, turnover
+
+    # The passive account buys once and holds the same units through maturity.
+    first = prices[start + 1]
+    passive = capital / (first * (1 + fee))
+    if whole:
+        passive = np.floor(passive + 1e-10)
+    trade = passive * first
+    costs[0] = trade * fee
+    curves[1:, 0] = (capital - (trade + costs[0])) + passive * prices[start + 1 :]
+
+    cash, units, entered = float(capital), 0.0, False
+    previous = float(capital)
     for i in range(start + 1, len(prices)):
         signal = i - 1
-        nav = cash + units * prices[i]
-        weight = target[signal]
-        prior_weight = units[1] * prices[signal] / curves[signal - start, 1]
-        for j, due, desired in (
-            (0, signal == start, 1.0),
-            (1, signal == start or abs(weight - prior_weight) >= BAND, weight),
-        ):
-            if not due:
-                continue
-            old = units[j] * prices[i]
-            rate = fee if desired * nav[j] > old else -fee
-            quantity = (
-                desired * (nav[j] + rate * old) / (prices[i] * (1 + desired * rate))
-            )
+        desired = target[signal]
+        prior_weight = units * prices[signal] / previous
+        old = units * prices[i]
+        if signal == start or abs(desired - prior_weight) >= BAND:
+            nav = cash + old
+            rate = fee if desired * nav > old else -fee
+            quantity = desired * (nav + rate * old) / (prices[i] * (1 + desired * rate))
             if whole:
                 quantity = np.floor(quantity + 1e-10)
-            trade = (quantity - units[j]) * prices[i]
+            trade = (quantity - units) * prices[i]
             cost = abs(trade) * fee
-            cash[j] -= trade + cost
-            units[j] = quantity
-            costs[j] += cost
-            if entered[j]:
-                turnover[j] += abs(trade) / nav[j]
-            entered[j] |= abs(trade) > 1e-9
-        curves[i - start] = cash + units * prices[i]
+            cash -= trade + cost
+            units = quantity
+            costs[1] += cost
+            if entered:
+                turnover[1] += abs(trade) / nav
+            entered |= abs(trade) > 1e-9
+            old = units * prices[i]
+        previous = cash + old
+        curves[i - start, 1] = previous
     return curves, costs, turnover

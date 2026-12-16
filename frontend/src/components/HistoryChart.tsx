@@ -80,12 +80,17 @@ export function HistoryChart({
   const chartRef = useRef<IChartApi | null>(null);
   useEffect(() => {
     if (!container.current) return;
+    const theme = getComputedStyle(container.current);
+    const accent = theme.getPropertyValue("--accent").trim();
     const chart = createChart(container.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#0d1016" },
-        textColor: "#768090",
-        fontFamily: "Inter, sans-serif",
+        background: {
+          type: ColorType.Solid,
+          color: theme.getPropertyValue("--panel").trim(),
+        },
+        textColor: theme.getPropertyValue("--muted").trim(),
+        fontFamily: theme.fontFamily,
         fontSize: 11,
         attributionLogo: true,
       },
@@ -163,9 +168,9 @@ export function HistoryChart({
         comparison.map((p) => ({ time: p.time as Time, value: p.benchmark })),
       );
       const strategy = chart.addSeries(AreaSeries, {
-        lineColor: "#edb786",
-        topColor: "#edb78618",
-        bottomColor: "#edb78600",
+        lineColor: accent,
+        topColor: `${accent}18`,
+        bottomColor: `${accent}00`,
         lineWidth: 2,
         priceLineVisible: false,
       });
@@ -173,25 +178,27 @@ export function HistoryChart({
         comparison.map((p) => ({ time: p.time as Time, value: p.strategy })),
       );
     } else {
+      const currencyFormat = currency
+        ? new Intl.NumberFormat("fr-FR", {
+            style: "currency",
+            currency,
+            maximumFractionDigits: 2,
+          })
+        : undefined;
       const series = chart.addSeries(overlays ? LineSeries : AreaSeries, {
         color: "#8390a7",
-        lineColor: "#edb786",
-        topColor: "#edb78620",
-        bottomColor: "#edb78600",
+        lineColor: accent,
+        topColor: `${accent}20`,
+        bottomColor: `${accent}00`,
         lineWidth: 2,
         priceLineVisible: referenceLevel === undefined,
-        priceLineColor: "#edb78644",
+        priceLineColor: `${accent}44`,
         priceLineStyle: 2,
-        priceFormat: currency
+        priceFormat: currencyFormat
           ? {
               type: "custom",
               minMove: 0.01,
-              formatter: (value: number) =>
-                new Intl.NumberFormat("fr-FR", {
-                  style: "currency",
-                  currency,
-                  maximumFractionDigits: 2,
-                }).format(value),
+              formatter: currencyFormat.format,
             }
           : { type: "price", precision: 2, minMove: 0.01 },
       });

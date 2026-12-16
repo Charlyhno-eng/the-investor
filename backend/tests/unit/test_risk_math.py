@@ -108,3 +108,17 @@ def test_fx_uses_no_future_and_expires_after_seven_days():
         {"2025-01-02": 100, "2025-01-10": 100}, None, {"2025-01-01": 2, "2025-01-11": 4}
     ) == {"2025-01-02": 50}
     assert converted({"2025-01-01": 100}, None, {"2025-01-02": 2}) == {}
+
+
+def test_frontier_cache_isolated_from_callers_and_input_changes():
+    means = np.array([0.1, 0.2])
+    covariance = np.eye(2)
+    upper, _ = markowitz_frontier(means, covariance)
+    upper[0]["volatility"] = -1
+    repeated, _ = markowitz_frontier(means.copy(), covariance.copy())
+    assert repeated[0]["volatility"] > 0
+    covariance *= 4
+    changed, _ = markowitz_frontier(means, covariance)
+    assert changed[0]["volatility"] == pytest.approx(2 * repeated[0]["volatility"])
+    means[1] = 0.3
+    assert markowitz_frontier(means, covariance)[0][-1]["return"] == pytest.approx(30)

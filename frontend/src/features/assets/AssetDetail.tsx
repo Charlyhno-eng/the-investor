@@ -45,6 +45,58 @@ const PredictionPanel = lazy(() =>
 );
 const emptyHistory: Point[] = [];
 
+function PeriodRange({
+  points,
+  start,
+  unit,
+}: {
+  points: Point[];
+  start: Point;
+  unit: string;
+}) {
+  const { low, high } = useMemo(() => {
+    let low = start,
+      high = start;
+    for (const point of points) {
+      if (point.time < start.time) continue;
+      if (point.value < low.value) low = point;
+      if (point.value > high.value) high = point;
+    }
+    return { low, high };
+  }, [points, start]);
+  const last = points.at(-1)!;
+  const spread = high.value - low.value;
+  const digits = Math.abs(low.value) < 1 ? 4 : 2;
+  return (
+    <section className="period-range" aria-label="Extrêmes de la période">
+      <div>
+        Plus bas{" "}
+        <strong>
+          {number(low.value, digits)} {unit}
+        </strong>
+        <time dateTime={low.time}>{date(low.time)}</time>
+      </div>
+      <div className="range-scale">
+        <span>Dernière valeur · {date(last.time)}</span>
+        <div aria-hidden="true">
+          {spread > 0 && (
+            <i
+              style={{ left: `${(100 * (last.value - low.value)) / spread}%` }}
+            />
+          )}
+        </div>
+      </div>
+      <div>
+        Plus haut{" "}
+        <strong>
+          {number(high.value, digits)} {unit}
+        </strong>
+        <time dateTime={high.time}>{date(high.time)}</time>
+      </div>
+    </section>
+  );
+}
+
 export function AssetDetail({
   asset,
   assets,
@@ -369,6 +421,9 @@ export function AssetDetail({
               />
             ) : (
               <div className="chart-placeholder">Aucune observation.</div>
+            )}
+            {!compareMarket && !error && start && start !== last && (
+              <PeriodRange start={start} points={points} unit={asset.unit} />
             )}
           </section>
         )}

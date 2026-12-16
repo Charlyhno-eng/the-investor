@@ -39,7 +39,7 @@ const squaredDistance = (a: number[], b: number[]) =>
 export const colorSeparation = (a: string, b: string) =>
   Math.sqrt(squaredDistance(oklab(a), oklab(b)));
 const pool = Array.from({ length: 1024 }, (_, i) => {
-  const color = candidate(`palette-${i}`, 0);
+  const color = i === 0 ? "#83b7da" : candidate(`palette-${i}`, 0);
   return { color, lab: oklab(color) };
 });
 

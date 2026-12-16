@@ -5,8 +5,8 @@ test("independent strategies persist, switch, remove assets and delete", async (
   page,
 }, testInfo) => {
   await mockApi(page);
-  await page.goto("/");
-  await page.evaluate(() => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("investor-profile-migrated")) return;
     localStorage.setItem(
       "investor-quantities",
       JSON.stringify({ "yf-test": 9 }),
@@ -20,7 +20,7 @@ test("independent strategies persist, switch, remove assets and delete", async (
       }),
     );
   });
-  await page.reload();
+  await page.goto("/");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
   await expect(
     page.getByRole("heading", {

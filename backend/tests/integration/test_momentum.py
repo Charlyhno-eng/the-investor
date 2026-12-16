@@ -356,3 +356,21 @@ def test_etf_matches_stock_math_and_has_its_own_universe_and_partial_scores(clie
     assert api.get("/api/assets/europe/momentum?benchmark=airbus").status_code == 422
     own = api.get("/api/assets/europe/momentum?benchmark=europe").json()
     assert all(h["relative_performance"] == pytest.approx(0) for h in own["horizons"])
+
+
+def test_shared_ranking_preserves_details_and_reloads_corrected_prices(client):
+    api, _ = client
+    days = setup_history()
+    first = api.get("/api/momentum").json()
+    detail = api.get("/api/assets/peer/momentum").json()
+    assert detail["universe"] == first["universe"]
+    assert detail["horizons"][0]["rows"]
+    assert "horizons" not in api.get("/api/momentum").json()
+    with db.connect() as c:
+        c.execute(
+            "UPDATE observations SET value=value*2 WHERE asset_id='peer' AND date=?",
+            (days[-100],),
+        )
+    updated = api.get("/api/assets/peer/momentum").json()
+    assert updated["universe"] != first["universe"]
+    assert updated["universe"] == api.get("/api/momentum").json()["universe"]

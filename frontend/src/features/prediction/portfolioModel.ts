@@ -48,15 +48,17 @@ function normal(day: number, pair: number, component: number) {
   seed ^= seed >>> 15;
   seed = Math.imul(seed, 0x846ca68b);
   seed ^= seed >>> 16;
-  function uniform() {
-    seed ^= seed << 13;
-    seed ^= seed >>> 17;
-    seed ^= seed << 5;
-    return ((seed >>> 0) + 0.5) / 4294967296;
-  }
-  return (
-    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform())
-  );
+  const first = xorshift(seed);
+  const second = xorshift(first);
+  const u = ((first >>> 0) + 0.5) / 4294967296;
+  const v = ((second >>> 0) + 0.5) / 4294967296;
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function xorshift(seed: number) {
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  return seed ^ (seed << 5);
 }
 export function predictPortfolio(series: HoldingSeries[]) {
   if (!series.length) throw new Error("Aucune position à projeter.");
@@ -105,37 +107,52 @@ export function predictPortfolio(series: HoldingSeries[]) {
   const totals = dates.map(() => new Float64Array(PATHS));
   // Shared independent Gaussian draws: generate each date/pair/component once.
   const independent = new Map<string, Float64Array[]>();
-  function normals(time: string) {
-    let values = independent.get(time);
-    if (!values) {
-      const day = Math.floor(Date.parse(time) / DAY);
-      values = series.map((_, k) =>
-        Float64Array.from({ length: PATHS / 2 }, (_, pair) =>
-          normal(day, pair, k),
-        ),
-      );
-      independent.set(time, values);
-    }
-    return values;
-  }
   series.forEach((s, index) => {
-    const samples = new Map<string, Float64Array>();
     const last = s.points.at(-1)!;
-    function shock(time: string, pair: number) {
-      const draws = normals(time);
-      let value = 0;
-      for (let k = 0; k <= index; k++)
-        value += factor[index][k] * draws[k][pair];
-      return value;
+    const correlated = new Float64Array(PATHS / 2);
+    function shocks(time: string) {
+      let draws = independent.get(time);
+      if (!draws) {
+        draws = [];
+        independent.set(time, draws);
+      }
+      if (draws.length <= index) {
+        const day = Math.floor(Date.parse(time) / DAY);
+        while (draws.length <= index) {
+          const values = new Float64Array(PATHS / 2);
+          for (let i = 0; i < values.length; i++)
+            values[i] = normal(day, i, draws.length);
+          draws.push(values);
+        }
+      }
+      correlated.fill(0);
+      for (let k = 0; k <= index; k++) {
+        const weight = factor[index][k],
+          values = draws[k];
+        for (let i = 0; i < correlated.length; i++)
+          correlated[i] += weight * values[i];
+      }
+      return correlated;
     }
 
+    // Consume ordered observations as they arrive, carrying the last price
+    // through non-trading days. The origin always uses the current valuation.
+    let cursor = 1;
+    let previous: Float64Array = new Float64Array(PATHS).fill(last.value);
+    for (let p = 0; p < PATHS; p++) totals[0][p] += s.value;
+    function flushBefore(time?: string) {
+      while (cursor < dates.length && (!time || dates[cursor] < time)) {
+        const total = totals[cursor++];
+        for (let p = 0; p < PATHS; p++)
+          total[p] += (s.value * previous[p]) / last.value;
+      }
+    }
+    function observe(time: string, prices: Float64Array) {
+      flushBefore(time);
+      previous = prices;
+    }
     if (fitted[index]) {
-      simulatePrediction(fitted[index], {
-        normal: shock,
-        observe: (time, prices) => {
-          samples.set(time, prices);
-        },
-      });
+      simulatePrediction(fitted[index], { shocks, observe });
     } else {
       // Insufficient data for regression/GARCH: driftless log random walk.
       // A single quote supplies no empirical volatility; report that limitation.
@@ -159,26 +176,18 @@ export function predictPortfolio(series: HoldingSeries[]) {
       for (let t = Date.parse(last.time) + DAY; t <= +horizon; t += DAY) {
         const time = new Date(t).toISOString().slice(0, 10);
         if (!s.crypto && [0, 6].includes(new Date(t).getUTCDay())) continue;
+        flushBefore(time);
+        const draws = shocks(time);
+        const scale = Math.sqrt(variance * (s.crypto ? 1 : 365.25 / 252));
         for (let i = 0; i < PATHS / 2; i++) {
-          const z =
-            Math.sqrt(variance * (s.crypto ? 1 : 365.25 / 252)) *
-            shock(time, i);
+          const z = scale * draws[i];
           states[2 * i] *= Math.exp(z);
           states[2 * i + 1] *= Math.exp(-z);
         }
-        samples.set(time, Float64Array.from(states));
+        previous = states;
       }
     }
-    let previous = new Float64Array(PATHS).fill(last.value);
-    const entries = [...samples].sort(([a], [b]) => a.localeCompare(b));
-    let cursor = 0;
-    dates.forEach((time, d) => {
-      while (cursor < entries.length && entries[cursor][0] <= time)
-        previous = entries[cursor++][1];
-      for (let p = 0; p < PATHS; p++)
-        totals[d][p] +=
-          d === 0 ? s.value : (s.value * previous[p]) / last.value;
-    });
+    flushBefore();
   });
   const forecast: ForecastPoint[] = dates.map((time, i) => {
     const sorted = totals[i].sort();

@@ -129,7 +129,12 @@ export function PredictionChart({
             strokeWidth="1"
           />
         ))}
-        <path d={observed} fill="none" stroke="#edb786" strokeWidth="2.5" />
+        <path
+          d={observed}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="2.5"
+        />
         <path
           d={median}
           fill="none"
@@ -175,7 +180,7 @@ export function PredictionChart({
               cx={active.x}
               cy={y(active.value)}
               r="4"
-              fill={active.forecast ? "#bda6ff" : "#edb786"}
+              fill={active.forecast ? "#bda6ff" : "var(--accent)"}
             />
           </g>
         )}

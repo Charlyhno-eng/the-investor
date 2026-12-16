@@ -8,7 +8,7 @@ type Entry<T> = {
   receivedAt?: number;
 };
 
-function assetData<T>(suffix: string) {
+function assetData<T>(suffix: string, equal: (a: T, b: T) => boolean) {
   const entries = new Map<string, Entry<T>>();
   const maxAge = 30_000;
 
@@ -33,7 +33,7 @@ function assetData<T>(suffix: string) {
           entry.data =
             refresh &&
             existing?.data !== undefined &&
-            JSON.stringify(existing.data) === JSON.stringify(data)
+            equal(existing.data, data)
               ? existing.data
               : data;
           entry.receivedAt = Date.now();
@@ -54,11 +54,19 @@ function assetData<T>(suffix: string) {
     return entry.promise;
   }
 
-  return { load, peek };
+  return { load, peek, equal };
 }
 
-const history = assetData<Point[]>("history?reinvest=true");
-const dividends = assetData<DividendHistory>("dividends");
+const history = assetData<Point[]>(
+  "history?reinvest=true",
+  (a, b) =>
+    a.length === b.length &&
+    a.every(({ time, value }, i) => time === b[i].time && value === b[i].value),
+);
+const dividends = assetData<DividendHistory>(
+  "dividends",
+  (a, b) => JSON.stringify(a) === JSON.stringify(b),
+);
 
 function assetKey(asset: Asset) {
   return JSON.stringify([
@@ -87,6 +95,7 @@ function useAssetData<T>(
   const { id } = asset;
   const [result, setResult] = useState(() => ({
     key,
+    id,
     data: enabled ? cache.peek(key) : undefined,
     error: "",
   }));
@@ -101,28 +110,42 @@ function useAssetData<T>(
           setResult((previous) =>
             previous.key === key && !previous.error && previous.data === data
               ? previous
-              : { key, data, error: "" },
+              : {
+                  key,
+                  id,
+                  data:
+                    previous.id === id &&
+                    previous.key !== key &&
+                    previous.data !== undefined &&
+                    cache.equal(previous.data, data)
+                      ? previous.data
+                      : data,
+                  error: "",
+                },
           );
         })
         .catch((error: Error) => {
           if (active)
             setResult((previous) => ({
               key,
+              id,
               data: previous.key === key ? previous.data : undefined,
               error: error.message,
             }));
         });
     }
     load();
-    const timer = poll ? setInterval(() => load(true), 15_000) : undefined;
+    const timer = poll
+      ? setInterval(() => {
+          if (!document.hidden) load(true);
+        }, 15_000)
+      : undefined;
     return () => {
       active = false;
       clearInterval(timer);
     };
   }, [cache, enabled, id, key, poll]);
-  return enabled && result.key === key
-    ? result
-    : { data: undefined, error: "" };
+  return enabled && result.id === id ? result : { data: undefined, error: "" };
 }
 
 export function useAssetHistory(asset: Asset) {

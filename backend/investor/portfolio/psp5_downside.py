@@ -57,9 +57,9 @@ def books(prices, start, capital, fee, whole):
     return curves, costs, turnover
 
 
-def compare(days, prices, start):
+def compare(days, prices, start, *, target=None):
     curves, _, _ = psp5_agreement.books(
-        [d.isoformat() for d in days], prices, start, 10000.0, FEE, True
+        [d.isoformat() for d in days], prices, start, 10000.0, FEE, True, target=target
     )
     years = (days[-1] - days[start]).days / 365.25
     gain = (curves[-1] / 10000) ** (1 / years) - 1
@@ -77,6 +77,7 @@ class DownsideSimulation:
     def __init__(self, source, request):
         self.source = source
         self.request = request
+        self.prefix = None
         self.days = [source["days"][-1], *source["synthetic_days"]]
         start = source["start"]
         self.years = (date.fromisoformat(self.days[-1]) - start).days / 365.25
@@ -102,6 +103,7 @@ class DownsideSimulation:
             r.initial_capital,
             r.fee_rate,
             r.whole_shares,
+            prefix=self.prefix,
         )
         changes = curves[1:] / curves[:-1] - 1
         q = curves[self.quarters]
@@ -145,6 +147,10 @@ class DownsideSimulation:
         )
 
     def simulate(self, seeds):
+        if self.prefix is None:
+            self.prefix = psp5_agreement.expert_history(
+                self.source["days"], self.source["prices"]
+            )
         return [self.path(seed) for seed in seeds]
 
 
@@ -162,8 +168,11 @@ def history():
             for y in (1, 3, 5, 10)
         ]
         periods.append(("Depuis début 2021", date(2021, 1, 1)))
+        target = psp5_agreement.targets([row[0] for row in rows], prices)
         for label, first in periods:
             start = bisect_left(days, first)
             if psp5_agreement.WINDOW <= start < len(days) - 1:
-                result.append(dict(label=label, **compare(days, prices, start)))
+                result.append(
+                    dict(label=label, **compare(days, prices, start, target=target))
+                )
     return dict(end=days[-1] if days else None, rows=result)

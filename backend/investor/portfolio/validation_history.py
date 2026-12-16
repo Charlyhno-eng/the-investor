@@ -13,6 +13,9 @@ def align(history, days):
     quotes = sorted(history)
     values = np.full(len(days), np.nan)
     for i, day in enumerate(days):
+        if day in history:
+            values[i] = history[day]
+            continue
         k = bisect_right(quotes, day) - 1
         if k >= 0:
             values[i] = history[quotes[k]]

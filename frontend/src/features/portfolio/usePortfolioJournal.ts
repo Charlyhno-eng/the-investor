@@ -1,3 +1,4 @@
+import { saveSetting } from "../../lib/profile";
 import { useEffect, useState } from "react";
 import { readQuantities } from "./quantities";
 import {
@@ -55,12 +56,9 @@ export function usePortfolioJournal() {
           Object.keys(next.openingPrices).length ||
           localStorage.getItem(storageKey)
         )
-          localStorage.setItem(storageKey, JSON.stringify(next));
+          saveSetting(storageKey, JSON.stringify(next));
         else
-          localStorage.setItem(
-            "investor-quantities",
-            JSON.stringify(next.quantities),
-          );
+          saveSetting("investor-quantities", JSON.stringify(next.quantities));
       } catch {
         throw new Error(
           "L’enregistrement local a échoué. Les quantités sont inchangées.",

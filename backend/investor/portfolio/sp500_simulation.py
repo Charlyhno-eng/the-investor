@@ -202,6 +202,7 @@ def sp500_simulation(request):
 
 
 class Sp500BatchRequest(Sp500SimulationRequest):
+    progress_per_chunk: bool = False
     count: int = Field(default=1000, ge=1, le=10000)
 
 
@@ -334,10 +335,12 @@ async def stream_sp500_batch(request, disconnected):
             )
         ]
         results = await asyncio.to_thread(prepared.simulate, seeds)
-        for result in results:
+        for index, result in enumerate(results):
             if await disconnected():
                 return
             if result["status"] != "ready":
+                if request.progress_per_chunk and index:
+                    yield snapshot()
                 yield (
                     json.dumps(
                         dict(
@@ -360,4 +363,5 @@ async def stream_sp500_batch(request, disconnected):
                         for k in ("cagr", "max_drawdown")
                     )
                 )
-            yield snapshot()
+            if not request.progress_per_chunk or index == len(results) - 1:
+                yield snapshot()

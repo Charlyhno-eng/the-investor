@@ -6,7 +6,7 @@ install:
 	uv sync --locked
 	cd frontend && npm ci
 api:
-	uv run uvicorn investor.api:app --reload --host 127.0.0.1 --port 8000
+	uv run uvicorn investor.api:app --reload --reload-dir backend --host 127.0.0.1 --port 8000
 web:
 	cd frontend && npm run dev
 import:
@@ -40,3 +40,7 @@ test-unit:
 check: lint test build
 	cd frontend && npm run test:unit
 check-all: check test-web
+
+.PHONY: start
+start:
+	uv run python scripts/start.py

@@ -81,7 +81,7 @@ export function Sp500Simulation() {
         let finished = false;
         await postStream<BatchResult | { status: "error"; message: string }>(
           "/portfolio/sp500-simulation/batch",
-          { ...inputs, count: Number(count) },
+          { ...inputs, count: Number(count), progress_per_chunk: true },
           request.signal,
           (value) => {
             if (request.signal.aborted) return;

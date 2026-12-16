@@ -15,7 +15,7 @@ async function prepare(page: import("@playwright/test").Page) {
   });
 }
 
-test("allocation is below positions and portfolio prediction uses the shared model in euros", async ({
+test("allocation adapts to the workspace and portfolio prediction uses the shared model in euros", async ({
   page,
 }) => {
   await prepare(page);
@@ -61,10 +61,26 @@ test("allocation is below positions and portfolio prediction uses the shared mod
     .locator(".positions-table")
     .boundingBox())!;
   const allocationBounds = (await allocation.boundingBox())!;
-  expect(allocationBounds.y).toBeGreaterThan(
-    positionsBounds.y + positionsBounds.height,
-  );
-  await expect(allocation).toHaveCSS("border-top-width", "2px");
+  const historyBounds = (await page
+    .locator(".positions-history")
+    .boundingBox())!;
+  if (
+    await page
+      .locator(".main-workspace")
+      .evaluate((el) => el.clientWidth >= 890)
+  ) {
+    expect(allocationBounds.x).toBeGreaterThan(
+      historyBounds.x + historyBounds.width,
+    );
+    expect(allocationBounds.y).toBeCloseTo(historyBounds.y);
+    expect(positionsBounds.y).toBeGreaterThan(
+      allocationBounds.y + allocationBounds.height,
+    );
+  } else {
+    expect(allocationBounds.y).toBeGreaterThan(
+      positionsBounds.y + positionsBounds.height,
+    );
+  }
   await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page
     .getByRole("tab", { name: "Projection du modèle", exact: true })

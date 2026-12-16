@@ -430,3 +430,41 @@ def test_sp500_pea_replaces_bnp_without_overwriting_archived_prices(local):
         assert [
             (r["symbol"], r["category"]) for r in c.execute("SELECT * FROM import_jobs")
         ] == [("PSP5.PA", "etf"), (GEORGIAN_LARI, "currency")]
+
+
+def test_catalogue_revalidates_after_external_commit(local):
+    first = local.get("/api/assets")
+    headers = {"If-None-Match": first.headers["etag"]}
+    assert local.get("/api/assets", headers=headers).status_code == 304
+    db.save(
+        [("yf-test", "Test", "stock", "price", "EUR", "daily", "yahoo", "")],
+        [("yf-test", "2026-01-02", 123)],
+        "yahoo:TEST",
+    )
+    updated = local.get("/api/assets", headers=headers)
+    assert updated.headers["etag"] != first.headers["etag"]
+    assert updated.json()[0]["last_value"] == 123
+
+
+def test_catalogue_compression_tracks_revision(local):
+    db.save(
+        [("yf-test", "Test" * 400, "stock", "price", "EUR", "daily", "yahoo", "")],
+        [("yf-test", "2026-01-02", 123)],
+        "yahoo:TEST",
+    )
+    compressed = local.get("/api/assets", headers={"Accept-Encoding": "br, gzip"})
+    plain = local.get("/api/assets", headers={"Accept-Encoding": "gzip;q=0"})
+    assert compressed.headers["content-encoding"] == "gzip"
+    assert compressed.headers["vary"] == "Accept-Encoding"
+    assert "content-encoding" not in plain.headers
+    assert plain.content == compressed.content
+    assert plain.headers["etag"] == compressed.headers["etag"]
+    assert int(compressed.headers["content-length"]) < len(plain.content)
+    with db.connect() as c:
+        c.execute("UPDATE observations SET value=456")
+    assert (
+        local.get("/api/assets", headers={"Accept-Encoding": "gzip"}).json()[0][
+            "last_value"
+        ]
+        == 456
+    )

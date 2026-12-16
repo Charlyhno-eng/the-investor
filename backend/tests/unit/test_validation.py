@@ -1073,3 +1073,14 @@ def test_two_session_delay_does_not_use_intervening_prices(monkeypatch):
     for before, after in zip(baseline[:3], calls[:3], strict=True):
         np.testing.assert_allclose(before[0], after[0])
         np.testing.assert_allclose(before[1], after[1])
+
+
+def test_daily_regression_matches_individual_windows_with_late_listing():
+    from investor.portfolio.reversion import daily_regression, regression_z
+
+    dates = [date(2019, 1, 1) + timedelta(days=i) for i in range(1400)]
+    prices = np.random.default_rng(42).uniform(50, 200, (len(dates), 3))
+    prices[:120, 1] = np.nan
+    scores = daily_regression(prices, dates)
+    for signal in (400, 1080, 1090, 1120, 1216, 1399):
+        assert scores(signal) == regression_z(prices, dates, signal)

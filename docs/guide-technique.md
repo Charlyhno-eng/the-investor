@@ -11,17 +11,21 @@ make install
 make import
 ```
 
-Puis deux terminaux (et un worker facultatif) :
+Après installation, lancer l’application depuis la racine du projet.
 
 ```sh
-make api
-make web
-make worker  # facultatif : initialise le catalogue et ajoute un consommateur
+make start
 ```
 
-Ouvrir http://localhost:5173. API : http://127.0.0.1:8000 ; documentation `/docs`. L’API traite automatiquement les ajouts et l’actualisation des actifs déjà présents en arrière-plan, même sans `make worker`. Le worker facultatif initialise aussi les catalogues et peut continuer les actualisations quand l’API est arrêtée. Les consommateurs partagent la même file SQLite et réclament les tâches atomiquement pour éviter les doubles imports.
+La commande compile l’interface, démarre les deux services sans surveillance des fichiers et ouvre [l’application](http://localhost:5173). Ctrl+C arrête les deux services. Au premier démarrage après la mise à jour, ouvrez d’abord l’application dans le navigateur et à l’adresse qui contiennent vos données. Si vous utilisiez [127.0.0.1](http://127.0.0.1:5173), utilisez cette adresse pour la reprise.
 
-Au démarrage puis toutes les 30 secondes, le consommateur recherche les vérifications échues : cours quotidiens, indices et changes toutes les heures, séries souveraines mensuelles toutes les six heures. Un échec conserve les données précédentes et autorise une nouvelle tentative après cinq minutes ; les téléchargements abandonnés sont récupérés après quinze minutes. La planification reste dédupliquée après redémarrage et avec plusieurs consommateurs. L’interface relit le catalogue toutes les 15 secondes et recharge les graphiques et calculs concernés après chaque import, y compris lors d’une correction historique ou d’une actualisation des références.
+Le portefeuille, le journal, les comptes, les stratégies, les favoris, les actifs masqués et les réglages momentum sont partagés via `data/profile.sqlite3`. Sauvegardez ce fichier avec l’application arrêtée. Tous les navigateurs ayant accès au serveur local utilisent le même profil sans authentification. Gardez le serveur sur la boucle locale. Les onglets visibles vérifient les mises à jour toutes les trois secondes et au retour dans la fenêtre. Après une saisie, un bouton permet de recharger les données. Si deux versions divergent, une boîte de dialogue propose de choisir laquelle privilégier et conserve une copie des deux dans le stockage du navigateur sous une clé `investor-profile-backup-…`.
+
+En développement, `make api` et `make web` restent disponibles séparément. La [documentation de l’API](http://127.0.0.1:8000/docs) est accessible pendant l’exécution.
+
+L’API traite automatiquement les ajouts et l’actualisation des actifs déjà présents en arrière-plan, même sans `make worker`. Le worker facultatif initialise aussi les catalogues et peut continuer les actualisations quand l’API est arrêtée. Les consommateurs partagent la même file SQLite et réclament les tâches atomiquement pour éviter les doubles imports.
+
+Au démarrage puis toutes les 30 secondes, le consommateur recherche les vérifications échues : cours quotidiens, indices et changes toutes les heures, séries souveraines mensuelles toutes les six heures. Un échec conserve les données précédentes et autorise une nouvelle tentative après cinq minutes ; les téléchargements abandonnés sont récupérés après quinze minutes. La planification reste dédupliquée après redémarrage et avec plusieurs consommateurs. L’interface visible vérifie le catalogue toutes les 15 secondes et au retour sur l’onglet. L’API réutilise la réponse tant que SQLite ne signale aucune écriture. L’interface détecte les changements et recharge les graphiques et calculs concernés après chaque import, y compris lors d’une correction historique ou d’une actualisation des références.
 
 Les actualisations nécessitent une connexion et au moins l’API ou le worker en fonctionnement. Une donnée à la veille dépend de sa publication : les marchés fermés restent à leur dernière séance ; les séries OCDE/FRED sont mensuelles et peuvent être publiées avec retard. Les dates ne sont jamais prolongées artificiellement.
 
@@ -82,15 +86,16 @@ compte de courtage, choisissez le type **Liquidités courtier / PEA**. En
 l’absence de solde saisi, un ancien journal avec ouverture datée reste pris en
 compte.
 
-**Positions** conserve dans le navigateur la date et le montant de la première
-valorisation du suivi. La courbe représente ce montant par une ligne
+**Positions** conserve dans le profil partagé la date et le montant de la première
+valorisation du suivi. La courbe ouvre sur 7 jours et propose aussi 1 mois,
+6 mois, 1 an, 3 ans et 5 ans. Elle représente ce montant par une ligne
 horizontale jusqu’à cette date. Elle utilise ensuite les cours de clôture et
 les quantités connues à chaque date. Les liquidités sont exclues de ce
 graphique.
 
 **Suivi et opérations** enregistre les achats et ventes avec leur date, leur
 quantité, leur prix exécuté et leurs frais en euros. Les opérations existantes
-peuvent être corrigées. Le journal reste dans le stockage local du navigateur.
+peuvent être corrigées. Le journal reste dans le profil partagé.
 
 Dans **Liste des positions**, le prix moyen d’achat est modifiable. Le
 montant corrigé sert de base pour les opérations suivantes. Un achat ajoute
@@ -176,11 +181,11 @@ npm run build                      # TypeScript, imports/variables inutilisés, 
 
 L’accueil `/` ne sélectionne aucun actif. Choisir une catégorie affiche sa bibliothèque ; ouvrir un actif reste une action explicite.
 
-Les étoiles suivent un cycle dans toutes les classes d’actifs : or (actif détenu), argent (watchlist), puis aucun favori. Les favoris existants deviennent des étoiles or. Les onglets **Portfolio** (étoiles or) et **Watchlist** (étoiles argent), placés avant les catégories, reprennent la même bibliothèque et permettent de retrouver séparément les actifs détenus et ceux suivis. Les actifs détenus apparaissent avant la watchlist, puis les autres actifs, dans leur catégorie ; le classement habituel est conservé entre actifs de même statut. La sélection est enregistrée dans le stockage local du navigateur.
+Les étoiles suivent un cycle dans toutes les classes d’actifs : or (actif détenu), argent (watchlist), puis aucun favori. Les favoris existants deviennent des étoiles or. Les onglets **Portfolio** (étoiles or) et **Watchlist** (étoiles argent), placés avant les catégories, reprennent la même bibliothèque et permettent de retrouver séparément les actifs détenus et ceux suivis. Les actifs détenus apparaissent avant la watchlist, puis les autres actifs, dans leur catégorie ; le classement habituel est conservé entre actifs de même statut. La sélection est enregistrée dans le profil partagé.
 
 Dans la **Vue du marché**, le bouton **Comparer au S&P 500** affiche les performances en base 100 sur la durée sélectionnée. Les dividendes sont automatiquement réinvestis via les cours ajustés des actions et l’indice de rendement total `^SP500TR`, sans double comptage ni bouton supplémentaire. Les actions dans une autre devise sont converties en USD aux taux historiques. Les dates communes effectivement observées sont affichées. Les taux obligataires sont exclus ; les matières premières restent des proxys de prix ou d’indice. Les références et taux de change sont mis en cache localement et importés par la queue persistante, sans nouveau service ni clé API.
 
-Le **Portfolio** propose les vues **Positions**, **Prédiction**, **Corrélations** et **Frontières d’efficience**, puis les trois onglets de validation **Volatilité minimale**, **Retour à la moyenne** et **Corrélation minimale**. L’onglet **Comparaison & optimisation** est retiré. La répartition par actif ou secteur apparaît sous le tableau des positions, avec une séparation visuelle. Saisissez vos quantités, y compris fractionnaires, depuis Positions. Elles sont enregistrées dans le navigateur. Les montants utilisent les derniers prix monétaires disponibles, convertis uniquement en euros. La valeur totale et le nombre d’actifs figurent à droite du titre du Portfolio ; les dates de valorisation et les exclusions sont affichées. La matrice représente la corrélation des rendements des positions dont la quantité est positive, sur les dates communes de la durée choisie. Changer d’actif conserve le défilement de la bibliothèque. Monero (`XMR-USD`) fait partie des cryptos importées.
+Le **Portfolio** propose les vues **Positions**, **Prédiction**, **Corrélations** et **Frontières d’efficience**, puis les trois onglets de validation **Volatilité minimale**, **Retour à la moyenne** et **Corrélation minimale**. L’onglet **Comparaison & optimisation** est retiré. La répartition par actif ou secteur apparaît sous le tableau des positions, avec une séparation visuelle. Saisissez vos quantités, y compris fractionnaires, depuis Positions. Elles sont enregistrées dans le profil partagé. Les montants utilisent les derniers prix monétaires disponibles, convertis uniquement en euros. La valeur totale et le nombre d’actifs figurent à droite du titre du Portfolio ; les dates de valorisation et les exclusions sont affichées. La matrice représente la corrélation des rendements des positions dont la quantité est positive, sur les dates communes de la durée choisie. Changer d’actif conserve le défilement de la bibliothèque. Monero (`XMR-USD`) fait partie des cryptos importées.
 
 Dans **Portfolio → Analyse**, **Projection du modèle** applique le même modèle régression/AR(1)/GARCH que les fiches d’actifs à la valeur agrégée en euros : trois ans au maximum, historique commun plus court accepté, et projection de six mois avec médiane et bandes centrales à 50 % et 90 %. La courbe reconstitue les performances des positions actuelles, sans historique des transactions. Toutes les positions doivent être valorisables ; aucune exclusion silencieuse. [Méthode et conventions](prediction.md#portefeuille).
 

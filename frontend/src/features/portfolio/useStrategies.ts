@@ -1,3 +1,4 @@
+import { saveSetting } from "../../lib/profile";
 import { useState } from "react";
 import type { Quantities } from "./quantities";
 
@@ -74,7 +75,7 @@ export function useStrategies() {
   function save(next: Strategy[]) {
     setStrategies(next);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      saveSetting(storageKey, JSON.stringify(next));
       setError("");
     } catch {
       setError(

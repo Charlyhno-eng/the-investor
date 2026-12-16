@@ -34,7 +34,7 @@ export function MomentumCell({
       : asset.category === "etf"
         ? momentum.etf
         : momentum;
-  const stock = scores.stocks.find((s) => s.id === asset.id);
+  const stock = scores.stocks.get(asset.id);
   const score = weightedScore(stock?.scores ?? null, scores.weights);
   const partial = partialHistory(stock?.scores ?? null);
   const coverage = MOMENTUM_HORIZONS.filter(

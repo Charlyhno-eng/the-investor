@@ -1,0 +1,373 @@
+/* Import flow */
+.import-dialog {
+  background:
+    radial-gradient(ellipse at 100% 0, #edb7860c, transparent 40%), var(--panel);
+  color: #e5eaf2;
+  border: 1px solid #ffffff1a;
+  border-radius: 16px;
+  padding: 30px;
+  width: min(480px, calc(100vw - 32px));
+  box-shadow: 0 35px 120px #0009;
+  margin: auto;
+}
+.import-dialog::backdrop {
+  background: #04060bbd;
+  backdrop-filter: blur(7px);
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.import-dialog h2 {
+  font-size: 25px;
+  font-weight: 450;
+  letter-spacing: -0.7px;
+}
+.import-dialog p.muted {
+  font-size: 11px;
+  margin: 12px 0 26px;
+  line-height: 1.8;
+}
+.import-dialog .field-label {
+  margin-bottom: 9px;
+  font-size: 10px;
+}
+.symbol-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  background: #090c12;
+  border: 1px solid #ffffff15;
+  border-radius: var(--control-radius);
+  color: #8291a8;
+}
+.symbol-field input {
+  background: none;
+  width: 100%;
+  font-size: 13px;
+  outline: none;
+  color: #e8ecf2;
+}
+.symbol-field:focus-within {
+  border-color: #edb78670;
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 15px 0 20px;
+}
+.suggestions button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: start;
+  border: 1px solid #ffffff0c;
+  border-radius: 6px;
+  padding: 11px;
+  font-size: 10px;
+  color: #cbd3e0;
+}
+.suggestions button:hover {
+  border-color: #edb78650;
+  background: #edb78606;
+}
+.suggestions small {
+  font-size: 9px;
+  color: #6f809a;
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin-top: 20px;
+  color: #d2bea6;
+  font-size: 11px;
+}
+.notice small {
+  width: 100%;
+  font-size: 10px;
+  line-height: 1.8;
+  color: #8291a8;
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (min-width: 1600px) {
+  .asset-detail {
+    padding: 34px 48px 0;
+  }
+  .asset-list a {
+    padding: 13px 10px;
+  }
+  .list-name strong {
+    max-width: 135px;
+    font-size: 12px;
+  }
+  .list-value {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1200px) {
+  .asset-detail {
+    padding: 24px 22px 0;
+  }
+  .list-name strong {
+    max-width: 98px;
+  }
+  .list-value {
+    font-size: 9px;
+  }
+  .list-symbol {
+    width: 25px;
+    height: 29px;
+    font-size: 8px;
+  }
+  .analysis-panel {
+    padding: 22px;
+  }
+}
+@media (max-width: 900px) {
+  .list-symbol {
+    display: none;
+  }
+  .list-name strong {
+    max-width: 105px;
+  }
+  .list-name small {
+    max-width: 100px;
+  }
+  .library-search kbd {
+    display: none;
+  }
+  .asset-detail {
+    padding: 22px 16px 0;
+  }
+  .quote-row {
+    padding-inline: 16px;
+  }
+  .quote strong {
+    font-size: 30px;
+  }
+  .range-buttons button {
+    padding: 5px 7px;
+  }
+  .analysis-panel {
+    padding: 18px;
+  }
+  .asset-subtitle {
+    font-size: 9px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 700px) {
+  .library-heading {
+    margin: 0 0 6px;
+  }
+  .library-search {
+    margin: 0;
+    padding: 8px;
+  }
+  .list-heading {
+    display: none;
+  }
+  .asset-list {
+    display: flex;
+    gap: 6px;
+    max-height: 150px;
+    margin-top: 8px;
+  }
+  .asset-list a {
+    min-width: 154px;
+    flex-shrink: 0;
+    border-color: var(--hover);
+    padding: 11px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .list-name strong {
+    max-width: 155px;
+  }
+  .list-value {
+    margin: 0;
+    color: #cbd3df;
+    font-size: 13px;
+  }
+  .list-name small {
+    font-size: 7px;
+  }
+  .library-empty {
+    width: 100%;
+    padding: 15px 0;
+    gap: 10px;
+  }
+  .library-empty p {
+    font-size: 10px;
+  }
+  .library-empty > svg {
+    display: none;
+  }
+  .asset-detail {
+    padding: 22px 16px 0;
+  }
+  .asset-heading {
+    margin-bottom: 26px;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  .asset-title {
+    gap: 12px;
+  }
+  .asset-emblem {
+    width: 43px;
+    height: 43px;
+  }
+  .history-chart {
+    height: 320px;
+    margin-left: 5px;
+    margin-right: 3px;
+  }
+  .history-chart.compact {
+    height: 250px;
+  }
+  .quote-row {
+    gap: 8px;
+  }
+  .quote strong {
+    font-size: 30px;
+  }
+  .quote > span {
+    font-size: 10px;
+  }
+  .range-buttons button {
+    padding: 5px 8px;
+  }
+  .quote-change {
+    font-size: 9px;
+  }
+  .quote-change span {
+    font-size: 8px;
+  }
+  .analysis-panel {
+    margin-top: 20px;
+    padding: 20px 16px;
+  }
+  .import-dialog {
+    padding: 24px;
+  }
+  .import-dialog h2 {
+    font-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+/* Keep secondary data legible on dense market screens. */
+.eyebrow {
+  font-size: 10px;
+}
+.asset-library h2 {
+  font-size: 16px;
+}
+.list-name strong {
+  font-size: 12px;
+}
+.list-name small {
+  font-size: 10px;
+}
+.list-value {
+  font-size: 11px;
+}
+.library-search input {
+  font-size: 11px;
+}
+.list-heading,
+.asset-subtitle {
+  font-size: 10px;
+}
+.asset-heading h1 {
+  font-size: 27px;
+}
+.quote strong {
+  font-size: 39px;
+}
+.quote-change {
+  font-size: 11px;
+}
+.quote-change span,
+.range-buttons button {
+  font-size: 10px;
+}
+.tooltip-content {
+  font-size: 11px;
+}
+@media (min-width: 701px) and (max-width: 1200px) {
+  .list-name strong {
+    max-width: 85px;
+    font-size: 11px;
+  }
+  .list-value {
+    font-size: 10px;
+  }
+  .list-name small {
+    font-size: 9px;
+  }
+  .asset-library h2 {
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .asset-library h2 {
+    font-size: 13px;
+  }
+  .list-heading {
+    display: none;
+  }
+  .list-name strong {
+    max-width: 145px;
+  }
+  .list-name small {
+    font-size: 9px;
+  }
+  .list-value {
+    font-size: 13px;
+  }
+  .asset-heading h1 {
+    font-size: 25px;
+  }
+  .asset-subtitle {
+    font-size: 10px;
+  }
+  .quote strong {
+    font-size: 31px;
+  }
+  .quote-change,
+  .quote-change span,
+  .range-buttons button {
+    font-size: 9px;
+  }
+}

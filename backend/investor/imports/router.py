@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from investor.db import connect
 from investor.imports.catalog import CRYPTO
+from investor.imports.runner import wake
 from investor.imports.schemas import ImportRequest
 from investor.imports.search import search_stocks
 
@@ -44,11 +45,13 @@ def enqueue(request: ImportRequest):
             "INSERT INTO import_jobs(symbol,category) VALUES (?,?)",
             (symbol, request.category),
         )
-        return dict(
+        job = dict(
             db.execute(
                 "SELECT * FROM import_jobs WHERE id=?", (cursor.lastrowid,)
             ).fetchone()
         )
+    wake.set()
+    return job
 
 
 @router.get("/asset-imports/{job_id}")

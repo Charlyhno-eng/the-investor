@@ -1,3 +1,4 @@
+import { saveSetting } from "../../lib/profile";
 import { useEffect, useState } from "react";
 
 export type MomentumCategory = "stock" | "crypto" | "etf";
@@ -43,7 +44,7 @@ export function useMomentumSettings(category: MomentumCategory = "stock") {
   function update(next: Settings) {
     setSettings(next);
     try {
-      localStorage.setItem(storageKey(category), JSON.stringify(next));
+      saveSetting(storageKey(category), JSON.stringify(next));
       window.dispatchEvent(new Event(event));
     } catch {
       /* Keep settings in memory when browser storage is disabled. */

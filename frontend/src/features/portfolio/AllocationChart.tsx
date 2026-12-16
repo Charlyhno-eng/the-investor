@@ -112,8 +112,8 @@ export function AllocationChart({
           </small>
         </div>
         <div className="allocation-count">
-          {slices.length} {label === "SECTEUR" ? "secteurs" : "actifs"}{" "}
-          <span>· répartition en euros</span>
+          {slices.length} {label === "SECTEUR" ? "secteur" : "actif"}
+          {slices.length > 1 ? "s" : ""} <span>· répartition en euros</span>
         </div>
       </div>
       <div className="allocation-legend">

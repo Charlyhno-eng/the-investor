@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { post } from "../../lib/api";
 import { categories, date } from "../../lib/format";
@@ -11,14 +11,18 @@ import { useMomentumScores } from "../momentum/useMomentumScores";
 import { MomentumCell, MomentumHeading } from "../momentum/MomentumCell";
 export function WatchlistPanel({ assets }: { assets: Asset[] }) {
   const momentum = useMomentumScores(assets);
-  const orderedAssets = [...assets].sort(
-    (a, b) =>
-      categories.findIndex((c) => c.id === a.category) -
-      categories.findIndex((c) => c.id === b.category),
+  const orderedAssets = useMemo(
+    () =>
+      [...assets].sort(
+        (a, b) =>
+          categories.findIndex((c) => c.id === a.category) -
+          categories.findIndex((c) => c.id === b.category),
+      ),
+    [assets],
   );
   const supportsDeviation = (a: Asset) =>
     ["stock", "crypto", "etf"].includes(a.category);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState(() => new Map<string, Row>());
   const [error, setError] = useState("");
   const revision = JSON.stringify(
     assets
@@ -27,7 +31,7 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
   );
   useEffect(() => {
     const controller = new AbortController();
-    setRows([]);
+    setRows(new Map());
     setError("");
     const assetIds = (JSON.parse(revision) as [string, string, number][]).map(
       ([id]) => id,
@@ -38,7 +42,10 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
       { asset_ids: assetIds },
       controller.signal,
     )
-      .then((r) => setRows(r.positions))
+      .then((r) => {
+        if (!controller.signal.aborted)
+          setRows(new Map(r.positions.map((row) => [row.id, row])));
+      })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
@@ -81,7 +88,7 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
               </thead>
               <tbody>
                 {orderedAssets.map((a, index) => {
-                  const row = rows.find((r) => r.id === a.id);
+                  const row = rows.get(a.id);
                   return (
                     <Fragment key={a.id}>
                       {(index === 0 ||

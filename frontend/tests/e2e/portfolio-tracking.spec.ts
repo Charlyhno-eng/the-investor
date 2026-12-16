@@ -133,3 +133,53 @@ test("shows one relative chart in the Bitcoin tab", async ({ page }) => {
   await page.getByRole("button", { name: "3 ans", exact: true }).click();
   await requested;
 });
+
+test("portfolio history opens on a week and supports calendar months and years", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.clock.setFixedTime(new Date("2026-03-31T12:00:00Z"));
+  await page.addInitScript(() => {
+    localStorage.setItem("investor-quantities", '{"yf-test":2}');
+    localStorage.setItem(
+      "investor-positions-history-opening",
+      '{"date":"2020-01-01","value":100}',
+    );
+  });
+  let start = "";
+  await page.route("**/api/portfolio/account-history", (route) => {
+    start = route.request().postDataJSON().start;
+    return route.fulfill({
+      json: {
+        status: "ready",
+        histories: {
+          "yf-test": [
+            [start, 50],
+            ["2026-03-31", 60],
+          ],
+        },
+        unavailable: [],
+      },
+    });
+  });
+  await page.goto("/markets/portfolio");
+  const group = page.getByRole("group", { name: "Période de valorisation" });
+  const dates = {
+    "7 jours": "2026-03-24",
+    "1 mois": "2026-02-28",
+    "6 mois": "2025-09-30",
+    "1 an": "2025-03-31",
+    "3 ans": "2023-03-31",
+    "5 ans": "2021-03-31",
+  };
+  await expect(group.getByRole("button")).toHaveText(Object.keys(dates));
+  for (const [name, date] of Object.entries(dates)) {
+    const button = group.getByRole("button", { name, exact: true });
+    if (name !== "7 jours") await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => start).toBe(date);
+    await expect(
+      page.getByLabel("Évolution de la valeur des titres en euros"),
+    ).toBeVisible();
+  }
+});

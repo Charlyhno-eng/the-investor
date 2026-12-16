@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { HistoryChart } from "../../components/HistoryChart";
+import { saveSetting } from "../../lib/profile";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+
 import { post } from "../../lib/api";
 import { money } from "../../lib/currency";
 import {
@@ -11,6 +12,11 @@ import {
 } from "./accountHistory";
 import { today, type PortfolioJournal } from "./portfolioJournal";
 
+const HistoryChart = lazy(() =>
+  import("../../components/HistoryChart").then(({ HistoryChart }) => ({
+    default: HistoryChart,
+  })),
+);
 type HistoryResponse =
   | { status: "pending" }
   | {
@@ -69,6 +75,28 @@ function useClosingMarks(request: string | undefined, revision: string) {
     : undefined;
 }
 
+const periods = [
+  { label: "7 jours", months: 0 },
+  { label: "1 mois", months: 1 },
+  { label: "6 mois", months: 6 },
+  { label: "1 an", months: 12 },
+  { label: "3 ans", months: 36 },
+  { label: "5 ans", months: 60 },
+];
+
+function periodStart(day: string, months: number) {
+  const cutoff = new Date(day);
+  if (months === 0) {
+    cutoff.setUTCDate(cutoff.getUTCDate() - 7);
+  } else {
+    // Clamp to the last day of the target month, including leap years.
+    const date = cutoff.getUTCDate();
+    cutoff.setUTCMonth(cutoff.getUTCMonth() - months + 1, 0);
+    cutoff.setUTCDate(Math.min(date, cutoff.getUTCDate()));
+  }
+  return cutoff.toISOString().slice(0, 10);
+}
+
 export function PositionsHistory({
   journal,
   revision,
@@ -80,7 +108,7 @@ export function PositionsHistory({
   value?: number;
   openingValue?: number;
 }) {
-  const [years, setYears] = useState(1);
+  const [period, setPeriod] = useState(periods[0]);
   const [retry, setRetry] = useState(0);
   const [opening, setOpening] = useState(readHistoryOpening);
   const day = today();
@@ -89,15 +117,13 @@ export function PositionsHistory({
       return;
     const initial = readHistoryOpening() ?? { date: day, value: openingValue };
     try {
-      localStorage.setItem(historyOpeningKey, JSON.stringify(initial));
+      saveSetting(historyOpeningKey, JSON.stringify(initial));
     } catch {
       // The starting value is still available while this chart is mounted.
     }
     setOpening(initial);
   }, [day, opening, openingValue]);
-  const cutoff = new Date(`${day}T00:00:00Z`);
-  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
-  const start = cutoff.toISOString().slice(0, 10);
+  const start = periodStart(day, period.months);
   const ids = [
     ...new Set([
       ...Object.keys(journal.opening).filter((id) => journal.opening[id] > 0),
@@ -148,15 +174,15 @@ export function PositionsHistory({
           role="group"
           aria-label="Période de valorisation"
         >
-          {[1, 3, 5].map((period) => (
+          {periods.map((option) => (
             <button
               type="button"
               className="secondary-button"
-              key={period}
-              aria-pressed={period === years}
-              onClick={() => setYears(period)}
+              key={option.label}
+              aria-pressed={period === option}
+              onClick={() => setPeriod(option)}
             >
-              {period} {period === 1 ? "an" : "ans"}
+              {option.label}
             </button>
           ))}
         </div>
@@ -182,12 +208,16 @@ export function PositionsHistory({
         </small>
       ) : null}
       {canPlot ? (
-        <HistoryChart
-          currency="EUR"
-          points={history.points}
-          gaps={history.gaps}
-          accessibleLabel="Évolution de la valeur des titres en euros"
-        />
+        <Suspense
+          fallback={<div className="chart-placeholder" aria-busy="true" />}
+        >
+          <HistoryChart
+            currency="EUR"
+            points={history.points}
+            gaps={history.gaps}
+            accessibleLabel="Évolution de la valeur des titres en euros"
+          />
+        </Suspense>
       ) : !response?.error ? (
         <div className="chart-placeholder">
           {(!opening || request) && !response ? (

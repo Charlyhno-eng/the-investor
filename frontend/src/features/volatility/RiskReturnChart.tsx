@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { number } from "../../lib/format";
 import type { MapPoint, RiskResult } from "./types";
 
@@ -25,30 +25,7 @@ function sharpeColor(fraction: number) {
 }
 const undefinedSharpeColor = "#98a4b8";
 
-export function RiskReturnChart({
-  result,
-  portfolio,
-}: {
-  result: RiskResult;
-  portfolio: boolean;
-}) {
-  const gradientId = useId();
-  const host = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [hovered, setHovered] = useState<{
-    group: "marker" | "allocation";
-    index: number;
-  } | null>(null);
-  useLayoutEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    setWidth(element.clientWidth);
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.round(entry.contentRect.width)),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+function chartLayout(result: RiskResult, portfolio: boolean, width: number) {
   const markers = portfolio
     ? [
         ...(result.portfolio_point ? [result.portfolio_point] : []),
@@ -90,6 +67,107 @@ export function RiskReturnChart({
     bottom - ((p.return - yMin) / (yMax - yMin)) * (bottom - top);
   const path = (points: MapPoint[]) =>
     points.map((p, i) => `${i ? "L" : "M"}${x(p)},${y(p)}`).join(" ");
+  return {
+    markers,
+    cloud,
+    sharpes,
+    sharpeMin,
+    sharpeMax,
+    showScale,
+    compact,
+    height,
+    left,
+    right,
+    top,
+    bottom,
+    xMin,
+    xMax,
+    yMin,
+    yMax,
+    x,
+    y,
+    path,
+  };
+}
+
+export function RiskReturnChart({
+  result,
+  portfolio,
+}: {
+  result: RiskResult;
+  portfolio: boolean;
+}) {
+  const gradientId = useId();
+  const host = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [hovered, setHovered] = useState<{
+    group: "marker" | "allocation";
+    index: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    setWidth(element.clientWidth);
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(Math.round(entry.contentRect.width)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const {
+    markers,
+    cloud,
+    sharpes,
+    sharpeMin,
+    sharpeMax,
+    showScale,
+    compact,
+    height,
+    left,
+    right,
+    top,
+    bottom,
+    xMin,
+    xMax,
+    yMin,
+    yMax,
+    x,
+    y,
+    path,
+  } = useMemo(
+    () => chartLayout(result, portfolio, width),
+    [result, portfolio, width],
+  );
+  const allocationCloud = useMemo(
+    () =>
+      width > 0 ? (
+        <g className="risk-allocation-cloud" aria-hidden="true">
+          {cloud.map((p, i) => (
+            <circle
+              key={i}
+              cx={x(p)}
+              cy={y(p)}
+              r={cloud.length > 500 ? (compact ? 2 : 2.8) : 2.4}
+              fill={
+                p.sharpe === null
+                  ? undefinedSharpeColor
+                  : sharpeColor(
+                      showScale
+                        ? (p.sharpe - sharpeMin) / (sharpeMax - sharpeMin)
+                        : 0.5,
+                    )
+              }
+              onPointerEnter={() =>
+                setHovered({ group: "allocation", index: i })
+              }
+              onPointerLeave={() => setHovered(null)}
+              onClick={() => setHovered({ group: "allocation", index: i })}
+            />
+          ))}
+        </g>
+      ) : null,
+    [width, cloud, compact, x, y, showScale, sharpeMin, sharpeMax],
+  );
   const markerColor = (kind: string, index: number) =>
     kind === "benchmark"
       ? benchmarkColor
@@ -193,30 +271,7 @@ export function RiskReturnChart({
               strokeLinejoin="round"
             />
           )}
-          <g className="risk-allocation-cloud" aria-hidden="true">
-            {cloud.map((p, i) => (
-              <circle
-                key={i}
-                cx={x(p)}
-                cy={y(p)}
-                r={cloud.length > 500 ? (compact ? 2 : 2.8) : 2.4}
-                fill={
-                  p.sharpe === null
-                    ? undefinedSharpeColor
-                    : sharpeColor(
-                        showScale
-                          ? (p.sharpe - sharpeMin) / (sharpeMax - sharpeMin)
-                          : 0.5,
-                      )
-                }
-                onPointerEnter={() =>
-                  setHovered({ group: "allocation", index: i })
-                }
-                onPointerLeave={() => setHovered(null)}
-                onClick={() => setHovered({ group: "allocation", index: i })}
-              />
-            ))}
-          </g>
+          {allocationCloud}
           {!compact && showScale && (
             <g className="risk-colorbar">
               <defs>

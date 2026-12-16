@@ -60,10 +60,10 @@ export function BankAccounts({
         {!editor && (
           <button
             type="button"
-            className="secondary-button"
+            className="primary-button"
             onClick={() => setEditor("new")}
           >
-            Ajouter un compte
+            <Icon name="plus" size={16} /> Ajouter un compte
           </button>
         )}
       </div>
@@ -129,7 +129,14 @@ export function BankAccounts({
         </form>
       )}
       {!accounts.length && !editor && (
-        <p className="portfolio-empty">Aucun compte ajouté.</p>
+        <div className="bank-empty">
+          <Icon name="wallet" size={32} />
+          <strong>Aucun compte ajouté.</strong>
+          <span>
+            Ajoutez un compte courant, un livret ou les liquidités de votre
+            courtier pour compléter votre patrimoine.
+          </span>
+        </div>
       )}
       {groups
         .filter((group) => group.accounts.length)
@@ -137,16 +144,40 @@ export function BankAccounts({
           <section
             key={group.kind}
             className="bank-account-group"
+            data-kind={group.kind}
             aria-label={group.title}
           >
-            <h3>{group.title}</h3>
+            <header>
+              <Icon
+                name={group.kind === "bank" ? "bond" : "currency"}
+                size={20}
+              />
+              <h3>{group.title}</h3>
+              <span className="bank-count">{group.accounts.length}</span>
+              {group.accounts.length > 1 && (
+                <strong>
+                  {money(
+                    group.accounts.reduce((sum, item) => sum + item.balance, 0),
+                  )}
+                </strong>
+              )}
+            </header>
             <ul className="bank-account-list">
               {[...group.accounts]
                 .sort((a, b) => a.name.localeCompare(b.name, "fr"))
                 .map((account) => (
                   <li key={account.id}>
-                    <span>{account.name}</span>
-                    <strong>{money(account.balance)}</strong>
+                    <span className="bank-initial" aria-hidden="true">
+                      {Array.from(account.name.trim())[0]}
+                    </span>
+                    <span className="bank-name">{account.name}</span>
+                    <strong
+                      className={
+                        account.balance < 0 ? "bank-overdraft" : undefined
+                      }
+                    >
+                      {money(account.balance)}
+                    </strong>
                     <div className="bank-account-actions">
                       <button
                         type="button"

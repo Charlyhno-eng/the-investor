@@ -1,0 +1,254 @@
+.strategy-library {
+  padding: 20px 16px;
+}
+.strategy-library form,
+.strategy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.strategy-library label,
+.strategy-toolbar label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.strategy-library input,
+.strategy-toolbar select {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 10px;
+  border-radius: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.strategy-list {
+  margin-top: 24px;
+}
+.strategy-list button {
+  text-align: left;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.strategy-list button.selected {
+  background: #edb78612;
+  border-color: #edb78655;
+  color: var(--accent);
+}
+.strategy-list small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.strategy-toolbar {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff02;
+}
+.strategy-toolbar-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.strategy-watchlist-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+.strategy-management {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.strategy-delete {
+  color: var(--muted);
+}
+.strategy-watchlist-field {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  display: grid;
+  gap: 8px;
+}
+.strategy-watchlist-field label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.strategy-watchlist-field label span {
+  color: var(--muted);
+}
+.strategy-toolbar form,
+.strategy-delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.strategy-toolbar select {
+  height: 42px;
+}
+.strategy-toolbar form {
+  align-items: flex-end;
+}
+.strategy-add-actions button {
+  min-height: 42px;
+}
+.strategy-assets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.strategy-assets button {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.strategy-assets button span {
+  margin-left: 8px;
+}
+@media (max-width: 600px) {
+  .portfolio-panel .performance-metrics-panel .performance-metrics th,
+  .portfolio-panel .performance-metrics-panel .performance-metrics td {
+    padding: 6px 5px;
+  }
+}
+@media (max-width: 700px) {
+  .strategy-library {
+    display: flex;
+    flex-direction: column;
+    max-height: 340px;
+  }
+  .strategy-library form {
+    gap: 8px;
+  }
+  .strategy-list {
+    overflow-y: auto;
+    margin-top: 8px;
+  }
+}
+
+.strategy-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .strategy-watchlist-field {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.metric-signals {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.metric-signals-legend {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+  border-top: 1px solid var(--line);
+}
+
+.quantity-lock {
+  margin-left: 8px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.quantity-lock[aria-pressed="true"] {
+  color: var(--accent);
+  background: #cfa85c18;
+}
+.strategy-assets button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.momentum-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 24px 0 12px;
+}
+.momentum-heading h3,
+.momentum-panel > h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.momentum-panel > h3 {
+  margin-top: 24px;
+}
+.momentum-weights {
+  align-items: end;
+}
+.momentum-weights input,
+.momentum-weights select {
+  box-sizing: border-box;
+  height: 40px;
+}
+.momentum-panel .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.momentum-table {
+  min-width: 790px;
+  margin-bottom: 24px;
+}
+.momentum-table tbody th {
+  font-size: 12px;
+  color: #cbd2de;
+}
+.momentum-table .tooltip {
+  margin-left: 3px;
+}
+.momentum-panel .history-chart {
+  margin: 16px 0 24px;
+}
+.question-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 500;
+}
+.momentum-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.vol-chart-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}

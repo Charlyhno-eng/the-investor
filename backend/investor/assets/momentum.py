@@ -2,15 +2,22 @@
 
 import calendar
 import math
+from collections import OrderedDict
 from datetime import date, timedelta
+from threading import Lock
 
 import numpy as np
 from fastapi import HTTPException
 
 from investor.assets.comparison import INDEX, ensure_references
+from investor.data_version import data_version
 from investor.db import connect
 
 HORIZONS = (36, 12, 6)
+
+# Cache only the small shared ranking. Detailed curves belong to one asset.
+_rankings = OrderedDict()
+_rankings_lock = Lock()
 
 
 def months_before(day: date, months: int) -> date:
@@ -87,6 +94,7 @@ def analyze(points, reference, as_of, months, *, include_rows=True):
 
 def momentum(asset_id=None, benchmark=None, category="stock"):
     """One date and benchmark per asset class, using native percentage returns."""
+    version = data_version.current()
     with connect() as db:
         if asset_id is not None:
             asset = db.execute(
@@ -113,13 +121,6 @@ def momentum(asset_id=None, benchmark=None, category="stock"):
             return {"status": "ready", "as_of": None, "universe": []}
         as_of = date.fromisoformat(latest)
         lower = months_before(as_of, max(HORIZONS)).isoformat()
-        benchmarks = [
-            dict(row)
-            for row in db.execute(
-                "SELECT id,name FROM assets WHERE category=? ORDER BY name",
-                ("crypto" if category == "crypto" else "etf",),
-            )
-        ]
         symbol = benchmark or ("BTC-USD" if category == "crypto" else INDEX)
         if symbol == "BTC-USD" and category == "crypto":
             local_btc = db.execute(
@@ -132,38 +133,48 @@ def momentum(asset_id=None, benchmark=None, category="stock"):
             # analyze() still checks the actual dates/coverage of each horizon.
             if ensure_references(db, [symbol], allow_cached=True):
                 return {"status": "pending"}
-            reference = {
-                date.fromisoformat(r["date"]): r["value"]
-                for r in db.execute(
-                    "SELECT date,value FROM reference_observations WHERE symbol=? AND date>=? AND date<=?",
-                    (symbol, lower, latest),
-                )
-            }
+            external = True
             reference_name = {
                 INDEX: "S&P 500 · dividendes réinvestis",
                 "^FCHI": "CAC 40 · hors dividendes",
                 "BTC-USD": "Bitcoin",
             }[symbol]
         else:
-            chosen = next((b for b in benchmarks if b["id"] == symbol), None)
+            chosen = db.execute(
+                "SELECT name FROM assets WHERE id=? AND category=?",
+                (symbol, "crypto" if category == "crypto" else "etf"),
+            ).fetchone()
             if chosen is None:
                 raise HTTPException(422, "Référence momentum inconnue")
-            reference = {
-                date.fromisoformat(r["date"]): r["value"]
-                for r in db.execute(
-                    "SELECT date,value FROM observations WHERE asset_id=? AND date>=? AND date<=?",
-                    (symbol, lower, latest),
-                )
-            }
+            external = False
             reference_name = chosen["name"]
-        universe = []
+        key = (version, category, symbol, latest)
+        with _rankings_lock:
+            cached = _rankings.get(key)
+            if cached is not None:
+                _rankings.move_to_end(key)
+        universe = [] if cached is None else cached
         selected = {}
-        for stock in db.execute(
-            "SELECT id,name FROM assets WHERE category=? ORDER BY name", (category,)
-        ).fetchall():
+        if cached is None:
+            stocks = db.execute(
+                "SELECT id,name FROM assets WHERE category=? ORDER BY name", (category,)
+            ).fetchall()
+        else:
+            stocks = [asset] if asset_id is not None else []
+        if stocks:
+            query = (
+                "SELECT date,value FROM reference_observations WHERE symbol=? AND date>=? AND date<=?"
+                if external
+                else "SELECT date,value FROM observations WHERE asset_id=? AND date>=? AND date<=?"
+            )
+            reference = {
+                date.fromisoformat(day): value
+                for day, value in db.execute(query, (symbol, lower, latest))
+            }
+        for stock in stocks:
             points = [
-                (date.fromisoformat(r["date"]), r["value"])
-                for r in db.execute(
+                (date.fromisoformat(day), value)
+                for day, value in db.execute(
                     "SELECT date,value FROM observations WHERE asset_id=? AND date>=? AND date<=? ORDER BY date",
                     (stock["id"], lower, latest),
                 )
@@ -174,6 +185,21 @@ def momentum(asset_id=None, benchmark=None, category="stock"):
                 )
                 for h in HORIZONS
             ]
+            if stock["id"] == asset_id:
+                end = months_before(as_of, 1)
+                prior = next((v for d, v in reversed(points) if d <= end), None)
+                valid = [v for _, v in points if math.isfinite(v) and v > 0]
+                selected = {
+                    "horizons": horizons,
+                    "recent_return": points[-1][1] / prior - 1
+                    if prior and points
+                    else None,
+                    "drawdown": points[-1][1] / max(valid) - 1
+                    if valid and points
+                    else None,
+                }
+            if cached is not None:
+                continue
             eligible = bool(
                 points
                 and (as_of - points[-1][0]) <= timedelta(days=7)
@@ -202,19 +228,11 @@ def momentum(asset_id=None, benchmark=None, category="stock"):
                     else [],
                 }
             )
-            if stock["id"] == asset_id:
-                end = months_before(as_of, 1)
-                prior = next((v for d, v in reversed(points) if d <= end), None)
-                valid = [v for _, v in points if math.isfinite(v) and v > 0]
-                selected = {
-                    "horizons": horizons,
-                    "recent_return": points[-1][1] / prior - 1
-                    if prior and points
-                    else None,
-                    "drawdown": points[-1][1] / max(valid) - 1
-                    if valid and points
-                    else None,
-                }
+        if cached is None:
+            with _rankings_lock:
+                _rankings[key] = universe
+                if len(_rankings) > 12:
+                    _rankings.popitem(last=False)
         return {
             "status": "ready",
             "category": category,

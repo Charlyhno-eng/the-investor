@@ -11,8 +11,7 @@ from investor.imports.catalog import (
 )
 
 
-def history_revision(db, row):
-    asset = dict(row)
+def history_revision(revisions, asset):
     source = asset["source"]
     if source == "yahoo":
         symbol = next(
@@ -24,10 +23,7 @@ def history_revision(db, row):
         source = f"fred:{asset['id']}"
     elif source == "nbg":
         source = GEORGIAN_LARI_SOURCE
-    imported = db.execute(
-        "SELECT completed_at FROM imports WHERE source=?", (source,)
-    ).fetchone()
-    return f"{imported[0] if imported else ''}:{asset.pop('reference_updated_at', None) or ''}"
+    return f"{revisions.get(source, '')}:{asset['reference_updated_at'] or ''}"
 
 
 def enrich_asset(db, row):

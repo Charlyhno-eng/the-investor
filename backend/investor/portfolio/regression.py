@@ -1,10 +1,12 @@
 """Latest log-price OLS deviation, matching the asset regression defaults."""
 
 from datetime import date
+from functools import lru_cache
 
 import numpy as np
 from pydantic import BaseModel, Field
 
+from investor.data_version import data_version
 from investor.db import connect
 
 
@@ -13,9 +15,22 @@ class RegressionRequest(BaseModel):
 
 
 def regression_deviations(request):
+    ids = tuple(dict.fromkeys(request.asset_ids))
+    # Avoid retaining arbitrary large identifiers from API requests.
+    if any(len(identifier) > 120 for identifier in ids):
+        return _compute(ids)
+    return _cached(data_version.current(), ids)
+
+
+@lru_cache(maxsize=16)
+def _cached(version, ids):
+    return _compute(ids)
+
+
+def _compute(ids):
     positions = []
     with connect() as connection:
-        for asset_id in dict.fromkeys(request.asset_ids):
+        for asset_id in ids:
             latest = connection.execute(
                 "SELECT MAX(date) FROM observations WHERE asset_id=?", (asset_id,)
             ).fetchone()[0]

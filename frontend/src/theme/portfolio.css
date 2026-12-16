@@ -1,0 +1,320 @@
+.portfolio-account-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--gap);
+  border-radius: calc(var(--radius) + 3px);
+  border: 1px solid #edb78630;
+  background: var(--panel);
+  overflow: hidden;
+  box-shadow: var(--elevation);
+}
+.account-history-summary {
+  display: contents;
+}
+.portfolio-summary-total,
+.account-history-summary > div {
+  padding: 16px var(--inset);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-history-summary > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.portfolio-summary-total {
+  grid-column: 1/-1;
+  background: linear-gradient(110deg, #edb78618, transparent 56%, #83b7da12);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  isolation: isolate;
+}
+.portfolio-summary-total::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 40%;
+  background: url("./curves.svg") center / 100% 100%;
+  opacity: 0.48;
+  z-index: -1;
+}
+.portfolio-summary-total span,
+.account-history-summary dt {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #bec7d6;
+  font-weight: 500;
+  font-size: 12px;
+}
+.portfolio-summary-total span {
+  color: var(--accent);
+}
+.account-history-summary svg,
+.portfolio-summary-total svg {
+  flex: none;
+}
+.account-history-summary svg {
+  color: var(--blue);
+}
+.account-history-summary div:nth-child(2) svg {
+  color: var(--positive);
+}
+.account-history-summary div:last-child svg {
+  color: #b8a1dc;
+}
+.portfolio-summary-total strong,
+.account-history-summary dd {
+  display: block;
+  margin: 7px 0 0;
+  font-size: clamp(17px, 2.1cqw, 24px);
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+}
+.portfolio-summary-total strong {
+  font-size: clamp(28px, 4cqw, 38px);
+}
+.broker-cash-link {
+  font-size: 11px;
+  letter-spacing: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.portfolio-account-summary > p {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.positions-history .portfolio-section-heading {
+  align-items: center;
+}
+.positions-history .portfolio-section-heading h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.positions-history .portfolio-section-heading strong {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  margin-top: 3px;
+  font-weight: 600;
+}
+.positions-history .history-chart {
+  margin: 0;
+}
+.positions-disclosure summary {
+  min-height: 56px;
+  padding: 12px var(--inset);
+  font-size: 14px;
+}
+.positions-disclosure summary:hover {
+  color: var(--accent);
+}
+.positions-disclosure[open] {
+  padding-bottom: var(--inset);
+}
+.positions-disclosure .table-scroll {
+  margin-inline: var(--inset);
+}
+.portfolio-allocation {
+  margin-top: var(--gap);
+  border-top-width: 2px;
+}
+.allocation-view-control {
+  margin: 0;
+}
+.portfolio-empty {
+  padding: var(--gutter);
+  border: 1px dashed var(--outline);
+  border-radius: var(--control-radius);
+}
+@container (max-width:600px) {
+  .portfolio-account-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portfolio-summary-total {
+    grid-column: auto;
+  }
+  .portfolio-summary-total::after {
+    opacity: 0.14;
+  }
+  .account-history-summary > div:first-child {
+    border-bottom: 1px solid var(--line);
+    border-inline-start: 1px solid var(--line);
+  }
+  .account-history-summary > div:nth-child(2) {
+    border-inline-start: none;
+  }
+  .allocation-chart {
+    grid-template-columns: 1fr;
+  }
+  .portfolio-summary-total,
+  .account-history-summary > div {
+    padding: 12px;
+  }
+  .portfolio-summary-total span,
+  .account-history-summary dt {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .portfolio-summary-total strong,
+  .account-history-summary dd {
+    font-size: clamp(15px, 4.35cqw, 19px);
+  }
+  .portfolio-heading .asset-emblem {
+    display: flex;
+  }
+
+  .positions-history .history-chart {
+    height: 255px;
+  }
+  .positions-history .portfolio-section-heading strong {
+    font-size: 18px;
+  }
+  .positions-history .period-control button {
+    padding: 6px 8px;
+  }
+}
+@container (max-width:390px) {
+  .portfolio-summary-total svg,
+  .account-history-summary svg {
+    display: none;
+  }
+}
+
+.portfolio-guidance {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  margin-bottom: var(--gap);
+  color: var(--muted);
+}
+.portfolio-guidance span {
+  flex: 1 1 200px;
+}
+.portfolio-guidance svg,
+.portfolio-guidance a {
+  color: var(--accent);
+}
+.portfolio-guidance a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+}
+.portfolio-guidance a:hover {
+  text-decoration: underline;
+}
+
+@container (min-width: 890px) {
+  .portfolio-account-summary {
+    grid-template-columns: 1.48fr repeat(3, minmax(0, 1fr));
+    background:
+      linear-gradient(110deg, #edb7860b, transparent 48%), var(--panel);
+  }
+  .portfolio-summary-total {
+    grid-column: auto;
+    border: 0;
+    border-right: 1px solid #edb78622;
+    background: linear-gradient(115deg, #edb78617, transparent);
+    padding-block: 22px;
+  }
+  .portfolio-summary-total::after {
+    inset: 30% 0 0 10%;
+    opacity: 0.22;
+  }
+  .portfolio-summary-total strong {
+    font-size: clamp(25px, 2.6cqw, 38px);
+  }
+  .account-history-summary > div {
+    padding-block: 22px;
+  }
+  .account-history-summary dd {
+    margin-top: 11px;
+    font-size: clamp(17px, 1.7cqw, 23px);
+  }
+  .positions-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(310px, 33cqw, 430px);
+    gap: var(--gap);
+  }
+  .positions-dashboard > * {
+    margin: 0;
+    min-width: 0;
+  }
+  .positions-dashboard .positions-disclosure {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .positions-dashboard .portfolio-allocation {
+    grid-area: 1/2;
+    border-top-width: 1px;
+  }
+  .positions-dashboard .allocation-view-control span {
+    display: none;
+  }
+  .positions-dashboard .allocation-view-control select {
+    min-width: 0;
+    width: 95px;
+  }
+  .positions-dashboard .portfolio-section-heading {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .positions-dashboard .portfolio-section-heading h2 {
+    margin: 0;
+    font-size: 14px;
+  }
+  .positions-dashboard .allocation-chart {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 0;
+  }
+  .positions-dashboard .allocation-donut {
+    max-width: 232px;
+    padding: 0;
+  }
+  .positions-dashboard .allocation-count {
+    position: static;
+  }
+  .positions-dashboard .donut-center {
+    gap: 3px;
+    inset: 22% 23% 29%;
+  }
+  .positions-dashboard .donut-center strong {
+    font-size: 18px;
+  }
+  .positions-dashboard .donut-center > span {
+    font-size: 11px;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .positions-dashboard .allocation-legend-list {
+    max-height: 160px;
+  }
+  .positions-dashboard .positions-history {
+    display: flex;
+    flex-direction: column;
+  }
+  .positions-dashboard
+    .positions-history
+    :is(.history-chart, .chart-placeholder) {
+    flex: 1;
+    contain: size;
+    min-height: 320px;
+  }
+}
+
+@container (max-width: 460px) {
+  .positions-history .period-control {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+}

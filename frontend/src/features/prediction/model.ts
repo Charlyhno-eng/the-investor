@@ -81,7 +81,7 @@ export function fitPrediction(points: Point[], crypto: boolean) {
 export function simulatePrediction(
   fitted: ReturnType<typeof fitPrediction>,
   simulation?: {
-    normal: (time: string, pair: number) => number;
+    shocks: (time: string) => Float64Array;
     observe: (time: string, prices: Float64Array) => void;
   },
 ) {
@@ -131,6 +131,10 @@ export function simulatePrediction(
     },
   ];
   const lastTrend = Math.log(regression.rows.at(-1)!.trend);
+  // The consumer holds the current day until the following observation.
+  const buffers = simulation
+    ? [new Float64Array(PATHS), new Float64Array(PATHS)]
+    : undefined;
   let step = 0;
   for (let time = origin + DAY; time <= end.getTime(); time += DAY) {
     const date = new Date(time);
@@ -138,19 +142,19 @@ export function simulatePrediction(
     step++;
     const timeKey = date.toISOString().slice(0, 10);
     const trend = lastTrend + (regression.slope * (time - origin)) / DAY / YEAR;
+    const shocks = simulation?.shocks(timeKey);
     for (let i = 0; i < PATHS / 2; i++) {
-      const shock =
-        Math.sqrt(variances[i]) * (simulation?.normal(timeKey, i) ?? normal());
+      const shock = Math.sqrt(variances[i]) * (shocks ? shocks[i] : normal());
       states[2 * i] = phi * states[2 * i] + shock;
       states[2 * i + 1] = phi * states[2 * i + 1] - shock;
       variances[i] =
         garch.omega + garch.alpha * shock * shock + garch.beta * variances[i];
     }
-    if (simulation) {
-      simulation.observe(
-        timeKey,
-        Float64Array.from(states, (u) => Math.exp(trend + scale * u)),
-      );
+    if (simulation && buffers) {
+      const prices = buffers[step % 2];
+      for (let i = 0; i < PATHS; i++)
+        prices[i] = Math.exp(trend + scale * states[i]);
+      simulation.observe(timeKey, prices);
       continue;
     }
     const sorted = Float64Array.from(states).sort();

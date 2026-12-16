@@ -26,11 +26,24 @@ export const stock: Asset = {
   bond_ranking_date: null,
 };
 
-export async function mockApi(page: Page) {
+export async function mockApi(
+  page: Page,
+  profile = { revision: 0, values: {} },
+) {
   const historyRequests: string[] = [];
   const comparisonRequests: string[] = [];
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/profile") {
+      if (route.request().method() === "PUT") {
+        const update = route.request().postDataJSON();
+        if (update.revision !== profile.revision)
+          return route.fulfill({ status: 409 });
+        profile.revision++;
+        profile.values = update.values;
+      }
+      return route.fulfill({ json: profile });
+    }
     if (path === "/api/assets") {
       await route.fulfill({
         json: [

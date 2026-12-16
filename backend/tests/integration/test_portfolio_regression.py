@@ -60,3 +60,20 @@ def test_insufficient_invalid_and_degenerate_regressions_return_no_fabricated_z(
     ).json()
     assert len(result["positions"]) == 4
     assert all(p["z"] is None and p["reason"] for p in result["positions"])
+
+
+def test_regression_reloads_after_correction_without_new_date(client):
+    api, days = client
+    seed(days, "a")
+
+    def read():
+        return api.post("/api/portfolio/regression", json={"asset_ids": ["a"]}).json()
+
+    first = read()
+    assert first == read()
+    with db.connect() as c:
+        c.execute(
+            "UPDATE observations SET value=value*2 WHERE asset_id='a' AND date=?",
+            (days[-1],),
+        )
+    assert read()["positions"][0]["z"] != first["positions"][0]["z"]

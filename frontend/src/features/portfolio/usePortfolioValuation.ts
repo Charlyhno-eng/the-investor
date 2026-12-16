@@ -27,7 +27,12 @@ function useLiveQuotes(assetIds: string) {
           { asset_ids: JSON.parse(assetIds) },
           controller.signal,
         );
-        if (!controller.signal.aborted) setQuotes(response.quotes);
+        if (!controller.signal.aborted)
+          setQuotes((current) =>
+            JSON.stringify(current) === JSON.stringify(response.quotes)
+              ? current
+              : response.quotes,
+          );
       } catch {
         // Keep the previous quote and fall back to the available daily close.
       } finally {

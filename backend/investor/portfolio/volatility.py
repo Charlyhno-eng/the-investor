@@ -4,6 +4,7 @@ import calendar
 import math
 from bisect import bisect_right
 from datetime import date, timedelta
+from functools import lru_cache
 
 import numpy as np
 from fastapi import HTTPException
@@ -17,10 +18,11 @@ from investor.portfolio.statistics import single_threaded_blas
 
 def buckets(values, monthly):
     if not monthly:
-        return dict(sorted(values.items()))
+        return values
     result = {}
+    current_month = date.today().isoformat()[:7]
     for d, value in sorted(values.items()):
-        if d[:7] < date.today().isoformat()[:7]:
+        if d[:7] < current_month:
             y, m = map(int, d[:7].split("-"))
             result[f"{d[:7]}-{calendar.monthrange(y, m)[1]:02d}"] = value
     return result
@@ -51,9 +53,11 @@ def reference(connection, symbol):
 def converted(values, fx, euro):
     """Use only FX known on the observation date, with a seven-day limit."""
     euro_dates = sorted(euro)
-    fx_dates = sorted(fx) if fx is not None else []
+    fx_dates = euro_dates if fx is euro else sorted(fx) if fx is not None else []
 
     def rate(series, dates, day):
+        if day in series:
+            return series[day]
         i = bisect_right(dates, day) - 1
         if i < 0 or (date.fromisoformat(day) - date.fromisoformat(dates[i])).days > 7:
             return None
@@ -62,7 +66,7 @@ def converted(values, fx, euro):
     result = {}
     for d, value in values.items():
         eur = rate(euro, euro_dates, d)
-        usd = 1 if fx is None else rate(fx, fx_dates, d)
+        usd = eur if fx is euro else 1 if fx is None else rate(fx, fx_dates, d)
         if eur and usd:
             result[d] = value * usd / eur
     return result
@@ -85,6 +89,27 @@ def coordinates(weights, means, covariance):
 
 
 def markowitz_frontier(means, covariance):
+    # Changing quantities leaves the unconstrained frontier unchanged. Key by
+    # exact solver inputs, including the effect of any locked positions.
+    if len(means) > 64:
+        return _solve_frontier(means, covariance)
+    upper, lower = _cached_frontier(
+        np.asarray(means, dtype=float).tobytes(),
+        np.asarray(covariance, dtype=float).tobytes(),
+    )
+    return [point.copy() for point in upper], [point.copy() for point in lower]
+
+
+@lru_cache(maxsize=16)
+def _cached_frontier(mean_bytes, covariance_bytes):
+    means = np.frombuffer(mean_bytes, dtype=float)
+    covariance = np.frombuffer(covariance_bytes, dtype=float).reshape(
+        len(means), len(means)
+    )
+    return _solve_frontier(means, covariance)
+
+
+def _solve_frontier(means, covariance):
     """Long-only QP: min wᵀΣw, 1ᵀw=1, μᵀw=target.
 
     Return the efficient upper branch and the inefficient lower branch separately.

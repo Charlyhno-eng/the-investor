@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" preserveAspectRatio="none" fill="none" stroke-width=".8">
+  <defs>
+    <linearGradient id="copper"><stop stop-color="#edb786" stop-opacity="0"/><stop offset="1" stop-color="#edb786"/></linearGradient>
+    <linearGradient id="blue"><stop stop-color="#83b7da" stop-opacity="0"/><stop offset="1" stop-color="#83b7da"/></linearGradient>
+    <g id="pair">
+      <path stroke="url(#blue)" d="M0 104 C130 104 154 -12 269 33 S395 142 500 44"/>
+      <path stroke="url(#copper)" d="M0 50 C138 10 151 126 282 85 S397 -13 500 14"/>
+    </g>
+    <g id="fan">
+      <use href="#pair"/>
+      <use href="#pair" transform="translate(0 4) skewY(-1)"/>
+      <use href="#pair" transform="translate(0 8) skewY(-2)"/>
+      <use href="#pair" transform="translate(0 12) skewY(-3)"/>
+    </g>
+  </defs>
+  <use href="#fan"/>
+  <use href="#fan" transform="translate(0 16) skewY(-4)"/>
+  <use href="#fan" transform="translate(0 32) skewY(-8)"/>
+  <use href="#fan" transform="translate(0 48) skewY(-12)"/>
+</svg>

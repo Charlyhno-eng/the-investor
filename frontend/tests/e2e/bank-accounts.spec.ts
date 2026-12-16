@@ -45,6 +45,10 @@ test("bank accounts persist, update the portfolio summary and stay outside analy
   await page.reload();
   await page.getByRole("tab", { name: "Comptes bancaires" }).click();
   await expect(page.locator(".bank-account-list li")).toHaveCount(2);
+  await expect(page.locator(".bank-account-group header")).toContainText(
+    /1\s*200,50\s*€/,
+  );
+  await expect(page.locator(".bank-overdraft")).toContainText(/-50,00\s*€/);
   await page
     .getByRole("button", { name: "Modifier Compte courant", exact: true })
     .click();

@@ -49,12 +49,12 @@ def prediction_history(request: PortfolioRequest):
                 else "0001-01-01"
             )
             points = [
-                {"time": row["date"], "value": row["value"]}
-                for row in connection.execute(
+                {"time": day, "value": value}
+                for day, value in connection.execute(
                     "SELECT date,value FROM observations WHERE asset_id=? AND date>=? ORDER BY date",
                     (asset["id"], cutoff),
                 )
-                if math.isfinite(row["value"]) and row["value"] > 0
+                if math.isfinite(value) and value > 0
             ]
             if not points:
                 return insufficient("Historique indisponible : " + asset["name"] + ".")
