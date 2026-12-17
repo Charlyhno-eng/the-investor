@@ -2,7 +2,6 @@ import { saveSetting } from "./lib/profile";
 import { useLibrarySelection } from "./lib/useLibrarySelection";
 import type { Scenario } from "./features/simulation/SimulationPanel";
 import { builtIns, useStrategies } from "./features/portfolio/useStrategies";
-import { WatchlistPanel } from "./features/portfolio/WatchlistPanel";
 import {
   lazy,
   Suspense,
@@ -46,6 +45,11 @@ const SimulationPanel = lazy(() =>
   import("./features/simulation/SimulationPanel").then(
     ({ SimulationPanel }) => ({ default: SimulationPanel }),
   ),
+);
+const WatchlistPanel = lazy(() =>
+  import("./features/portfolio/WatchlistPanel").then(({ WatchlistPanel }) => ({
+    default: WatchlistPanel,
+  })),
 );
 const loadStrategies = () => import("./features/portfolio/Strategies");
 const StrategyLibrary = lazy(() =>
@@ -125,10 +129,11 @@ export function App() {
     }
     navigate(`/markets/${category}`);
   }
-  const visibleAssets = useMemo(() => {
-    const removed = new Set(removedAssets);
-    return assets.filter((asset) => !removed.has(asset.id));
-  }, [assets, removedAssets]);
+  const removedIds = useMemo(() => new Set(removedAssets), [removedAssets]);
+  const visibleAssets = useMemo(
+    () => assets.filter((asset) => !removedIds.has(asset.id)),
+    [assets, removedIds],
+  );
   const {
     journal,
     quantityError,
@@ -137,40 +142,43 @@ export function App() {
     recordAverageCost,
   } = usePortfolioJournal();
   const { quantities } = journal;
-  const { held, watched, tracked, counts } = useMemo(() => {
-    const held: Asset[] = [];
-    const watched: Asset[] = [];
-    const tracked: Asset[] = [];
-    const counts = new Map<Category, number>();
-    const visibleIds = new Set(visibleAssets.map((asset) => asset.id));
-    for (const asset of assets) {
-      const visible = visibleIds.has(asset.id);
-      if (visible)
-        counts.set(asset.category, (counts.get(asset.category) ?? 0) + 1);
-      const favorite = visible ? favorites[asset.id] : undefined;
-      const isHeld = favorite === "gold" || (quantities[asset.id] ?? 0) > 0;
-      if (isHeld) held.push(asset);
-      if (favorite === "silver") watched.push(asset);
-      if (isHeld || favorite === "silver") tracked.push(asset);
-    }
-    held.sort(
-      (a, b) =>
-        categories.findIndex((c) => c.id === a.category) -
-        categories.findIndex((c) => c.id === b.category),
-    );
-    return { held, watched, tracked, counts };
-  }, [assets, visibleAssets, favorites, quantities]);
+  const { held, watched, watchlistIds, eligibleAssetIds, counts } =
+    useMemo(() => {
+      const held: Asset[] = [];
+      const watched: Asset[] = [];
+      const watchlistIds: string[] = [];
+      const eligibleAssetIds: string[] = [];
+      const counts = new Map<Category, number>();
+      for (const asset of assets) {
+        const visible = !removedIds.has(asset.id);
+        if (visible)
+          counts.set(asset.category, (counts.get(asset.category) ?? 0) + 1);
+        const favorite = visible ? favorites[asset.id] : undefined;
+        const isHeld = favorite === "gold" || (quantities[asset.id] ?? 0) > 0;
+        if (isHeld) held.push(asset);
+        if (favorite === "silver") {
+          watched.push(asset);
+          watchlistIds.push(asset.id);
+        }
+        if (isHeld || favorite === "silver") eligibleAssetIds.push(asset.id);
+      }
+      held.sort(
+        (a, b) =>
+          categories.findIndex((c) => c.id === a.category) -
+          categories.findIndex((c) => c.id === b.category),
+      );
+      return { held, watched, watchlistIds, eligibleAssetIds, counts };
+    }, [assets, removedIds, favorites, quantities]);
   const portfolioAssetIds = useMemo(
     () => new Set(held.map((asset) => asset.id)),
     [held],
   );
   const portfolioCatalogue = useMemo(() => {
-    if (!removedAssets.length) return assets;
-    const removed = new Set(removedAssets);
+    if (!removedIds.size) return assets;
     return assets.filter(
-      (asset) => !removed.has(asset.id) || portfolioAssetIds.has(asset.id),
+      (asset) => !removedIds.has(asset.id) || portfolioAssetIds.has(asset.id),
     );
-  }, [assets, removedAssets, portfolioAssetIds]);
+  }, [assets, removedIds, portfolioAssetIds]);
   const missingPositions = useMemo(() => {
     const known = new Set(assets.map((asset) => asset.id));
     return Object.entries(quantities)
@@ -443,7 +451,7 @@ export function App() {
             <SimulationPanel
               strategies={strategies.strategies}
               key={simulationScenario}
-              watchlistIds={watched.map((a) => a.id)}
+              watchlistIds={watchlistIds}
               scenarios={simulationScenarios}
               scenario={simulationScenario}
               assets={portfolioCatalogue}
@@ -455,7 +463,7 @@ export function App() {
           <Suspense key="StrategyWorkspace" fallback={null}>
             <StrategyWorkspace
               store={strategies}
-              eligibleAssetIds={tracked.map((a) => a.id)}
+              eligibleAssetIds={eligibleAssetIds}
               assets={visibleAssets}
               onImport={open}
             />
@@ -472,7 +480,9 @@ export function App() {
             />
           </Suspense>
         ) : !id && category === "watchlist" ? (
-          <WatchlistPanel assets={watched} />
+          <Suspense key="WatchlistPanel" fallback={null}>
+            <WatchlistPanel assets={watched} />
+          </Suspense>
         ) : !id && category === "portfolio" ? (
           <PortfolioPanel
             validationAssets={visibleAssets}

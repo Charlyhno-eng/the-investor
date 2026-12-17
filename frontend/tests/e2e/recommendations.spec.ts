@@ -7,6 +7,7 @@ test("keeps analysis off the portfolio’s main tab bar", async ({ page }) => {
   const mainTabs = page.getByRole("tablist", { name: "Vues du Portfolio" });
   await expect(mainTabs.getByRole("tab")).toHaveText([
     "Positions",
+    "Attribution de performance",
     "Suivi et opérations",
     "Comptes bancaires",
     "Analyse",

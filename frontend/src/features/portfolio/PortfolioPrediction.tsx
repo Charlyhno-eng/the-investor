@@ -8,24 +8,23 @@ import type {
 import { PredictionChart } from "../prediction/PredictionChart";
 import { money } from "../../lib/currency";
 
-type Result =
+type Insufficient = {
+  status: "insufficient";
+  message: string;
+  excluded: { id: string; name: string; reason: string }[];
+};
+type Response =
   | { status: "pending" }
-  | {
-      status: "insufficient";
-      message: string;
-      excluded: { id: string; name: string; reason: string }[];
-    }
-  | {
-      status: "ready";
-      series: HoldingSeries[];
-      current_total: number;
-    };
+  | Insufficient
+  | { status: "ready"; series: HoldingSeries[] };
 
 type Projection = ReturnType<typeof predictPortfolio>;
-const projectionCache = new Map<
-  string,
-  { result: Result; model: Projection }
->();
+type Result =
+  | { status: "pending" | "computing" }
+  | Insufficient
+  | { status: "ready"; model: Projection }
+  | { status: "error"; message: string };
+const projectionCache = new Map<string, Projection>();
 
 export function PortfolioPrediction({
   holdings,
@@ -36,42 +35,35 @@ export function PortfolioPrediction({
   dataRevision: string;
   active?: boolean;
 }) {
-  const [result, setResult] = useState<Result | null>(null);
-  const [model, setModel] = useState<Projection | null>(null);
-  const [error, setError] = useState("");
+  const [result, setResult] = useState<Result>({ status: "pending" });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!(JSON.parse(holdings) as unknown[]).length) {
+    const positions = JSON.parse(holdings) as unknown[];
+    if (!positions.length) {
       setResult({
         status: "insufficient",
         message:
           "Renseignez vos quantités dans Positions pour afficher la prédiction.",
         excluded: [],
       });
-      setModel(null);
-      setError("");
       return;
     }
     const key = holdings + ":" + dataRevision;
     const cached = projectionCache.get(key);
     if (cached && revision === 0) {
-      setResult(cached.result);
-      setModel(cached.model);
-      setError("");
+      setResult({ status: "ready", model: cached });
       return;
     }
     let worker: Worker | undefined;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let attempts = 0;
-    setResult(null);
-    setModel(null);
-    setError("");
+    setResult({ status: "pending" });
     async function load() {
       try {
-        const data = await post<Result>(
+        const data = await post<Response>(
           "/portfolio/prediction",
-          { holdings: JSON.parse(holdings) },
+          { holdings: positions },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -81,37 +73,48 @@ export function PortfolioPrediction({
               "L’import des historiques prend plus de temps que prévu. Réessayez dans un instant.",
             );
           timer = setTimeout(load, 2000);
+          return;
         }
-        setResult(data);
-        if (data.status === "ready") {
-          worker = new Worker(
-            new URL("../prediction/portfolioWorker.ts", import.meta.url),
-            { type: "module" },
-          );
-          worker.onmessage = (
-            event: MessageEvent<{ model?: Projection; error?: string }>,
-          ) => {
-            if (controller.signal.aborted) return;
-            if (event.data.model) {
-              setModel(event.data.model);
-              projectionCache.set(key, {
-                result: data,
-                model: event.data.model,
-              });
-              if (projectionCache.size > 4)
-                projectionCache.delete(projectionCache.keys().next().value!);
-            } else setError(event.data.error ?? "La projection a échoué.");
-            worker?.terminate();
-          };
-          worker.onerror = () => {
-            if (!controller.signal.aborted)
-              setError("Le calcul de la projection a échoué. Réessayez.");
-            worker?.terminate();
-          };
-          worker.postMessage(data.series);
+        if (data.status === "insufficient") {
+          setResult(data);
+          return;
         }
+        setResult({ status: "computing" });
+        const task = new Worker(
+          new URL("../prediction/portfolioWorker.ts", import.meta.url),
+          { type: "module" },
+        );
+        worker = task;
+        task.onmessage = (
+          event: MessageEvent<{ model?: Projection; error?: string }>,
+        ) => {
+          task.terminate();
+          if (controller.signal.aborted) return;
+          const { model, error } = event.data;
+          if (model) {
+            projectionCache.set(key, model);
+            if (projectionCache.size > 4)
+              projectionCache.delete(projectionCache.keys().next().value!);
+            setResult({ status: "ready", model });
+          } else {
+            setResult({
+              status: "error",
+              message: error ?? "La projection a échoué.",
+            });
+          }
+        };
+        task.onerror = () => {
+          task.terminate();
+          if (!controller.signal.aborted)
+            setResult({
+              status: "error",
+              message: "Le calcul de la projection a échoué. Réessayez.",
+            });
+        };
+        task.postMessage(data.series);
       } catch (e) {
-        if (!controller.signal.aborted) setError((e as Error).message);
+        if (!controller.signal.aborted)
+          setResult({ status: "error", message: (e as Error).message });
       }
     }
     void load();
@@ -127,9 +130,9 @@ export function PortfolioPrediction({
       className="portfolio-content"
       aria-label="Projection du portefeuille"
     >
-      {error ? (
+      {result.status === "error" ? (
         <p className="error" role="alert">
-          {error}{" "}
+          {result.message}{" "}
           <button
             className="secondary-button"
             onClick={() => setRevision((v) => v + 1)}
@@ -137,7 +140,7 @@ export function PortfolioPrediction({
             Réessayer
           </button>
         </p>
-      ) : !result || result.status === "pending" ? (
+      ) : result.status === "pending" ? (
         <p role="status">
           Préparation de l’historique du portefeuille en euros…
         </p>
@@ -150,10 +153,10 @@ export function PortfolioPrediction({
             </p>
           ))}
         </>
-      ) : !model ? (
+      ) : result.status === "computing" ? (
         <p role="status">Calcul de la projection…</p>
-      ) : active ? (
-        <JointProjection model={model} />
+      ) : result.status === "ready" && active ? (
+        <JointProjection model={result.model} />
       ) : null}
     </section>
   );

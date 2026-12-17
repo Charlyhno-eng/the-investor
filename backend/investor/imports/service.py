@@ -1,17 +1,16 @@
 """Market histories downloaded by background queue consumers."""
 
 import argparse
-import hashlib
-import json
 import logging
 import math
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 
 import httpx
 import yfinance as yf
 
 from investor import db
+from investor.imports.archive import archive_source
 from investor.imports.catalog import (
     COMMODITY_FUTURES,
     CRYPTO,
@@ -173,23 +172,17 @@ def import_symbol(symbol: str, category: str) -> str:
             frame.index[0].date().isoformat(),
             frame.index[-1].date().isoformat(),
         )
-    raw = db.DATA_DIR / "raw"
-    raw.mkdir(parents=True, exist_ok=True)
-    payload = frame.to_csv().encode()
-    digest = hashlib.sha256(payload).hexdigest()
-    (raw / f"{digest}.csv").write_bytes(payload)
-    (raw / f"{digest}.json").write_text(
-        json.dumps(
-            {
-                "symbol": symbol,
-                "source": "yahoo",
-                "adjusted": False,
-                "observation_column": "Adj Close" if "Adj Close" in frame else "Close",
-                "downloaded_at": datetime.now(UTC).isoformat(),
-                "metadata": metadata,
-            },
-            default=str,
-        )
+    archive_source(
+        db.DATA_DIR / "raw",
+        "csv",
+        frame.to_csv().encode(),
+        {
+            "symbol": symbol,
+            "source": "yahoo",
+            "adjusted": False,
+            "observation_column": "Adj Close" if "Adj Close" in frame else "Close",
+            "metadata": metadata,
+        },
     )
     db.save(
         [

@@ -102,6 +102,7 @@ test("market tabs keep regression and bond yields cannot masquerade as returns",
   await page.goto("/assets/yf-test");
   await expect(page.getByRole("tab")).toHaveText([
     "Vue du marché",
+    "Description",
     "Régression",
     "Momentum",
     "Prédiction",

@@ -1,3 +1,6 @@
+import gzip
+import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -130,8 +133,12 @@ def test_yahoo_type_validation_and_archiving(local, monkeypatch):
     assert profile["industry"] == "Aerospace"
     assert profile["summary_date"]
     assert local.get("/api/assets").json()[0]["country"] == "France"
-    assert len(list((db.DATA_DIR / "raw").glob("*.csv"))) == 1
-    assert len(list((db.DATA_DIR / "raw").glob("*.json"))) == 1
+    raw = db.DATA_DIR / "raw"
+    (snapshot,) = raw.glob("*.csv.gz")
+    payload = gzip.decompress(snapshot.read_bytes())
+    digest = hashlib.sha256(payload).hexdigest()
+    assert snapshot.name == f"{digest}.csv.gz"
+    assert list(raw.glob("*.json")) == [raw / f"{digest}.json"]
     with pytest.raises(ValueError, match="Cryptomonnaie absente"):
         market.import_symbol("EX.PA", "crypto")
     assert len(local.get("/api/assets").json()) == 1

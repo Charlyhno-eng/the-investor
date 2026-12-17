@@ -2,6 +2,7 @@
 
 import math
 from datetime import date, timedelta
+from functools import cache, partial
 from typing import Literal
 
 import numpy as np
@@ -38,15 +39,24 @@ def _latest_fx(connection, currency, price_date):
 def portfolio(request: PortfolioRequest):
     if len({h.asset_id for h in request.holdings}) != len(request.holdings):
         raise HTTPException(422, "Un actif ne peut figurer qu’une fois.")
+    holdings = [holding for holding in request.holdings if holding.quantity > 0]
     with connect() as connection:
         assets, excluded, symbols = [], [], set()
         pending = False
-        for holding in request.holdings:
-            if holding.quantity <= 0:
-                continue
-            asset = connection.execute(
-                "SELECT * FROM assets WHERE id=?", (holding.asset_id,)
-            ).fetchone()
+        placeholders = ",".join("?" for _ in holdings)
+        assets_by_id = (
+            {
+                row["id"]: row
+                for row in connection.execute(
+                    f"SELECT id,name,category,unit,frequency FROM assets WHERE id IN ({placeholders})",
+                    [holding.asset_id for holding in holdings],
+                )
+            }
+            if holdings
+            else {}
+        )
+        for holding in holdings:
+            asset = assets_by_id.get(holding.asset_id)
             if not asset:
                 raise HTTPException(404, "Actif introuvable : " + holding.asset_id)
             if asset["category"] == "bond":
@@ -70,7 +80,7 @@ def portfolio(request: PortfolioRequest):
             if asset["category"] in ("stock", "etf"):
                 pending = ensure_prices(connection, asset) or pending
             assets.append((asset, holding.quantity, currency))
-        if assets and request.currency != "USD":
+        if assets:
             symbols.add(f"{request.currency}USD=X")
         if assets and request.include_correlation and request.include_benchmark:
             symbols.add("^SP500TR")
@@ -80,10 +90,11 @@ def portfolio(request: PortfolioRequest):
         if pending:
             return {"status": "pending"}
         positions, histories = [], []
-        cutoff = (
-            date.today() - timedelta(days=int(request.years * 365.25))
-        ).isoformat()
+        today = date.today()
+        cutoff = (today - timedelta(days=int(request.years * 365.25))).isoformat()
         exchange_histories = {}
+        # Positions often share a currency and closing date.
+        latest_fx = cache(partial(_latest_fx, connection))
         for asset, quantity, currency in assets:
             if (
                 request.include_correlation
@@ -143,7 +154,7 @@ def portfolio(request: PortfolioRequest):
                 continue
             rate = 1.0
             if currency != "USD":
-                fx_row = _latest_fx(connection, currency, row["date"])
+                fx_row = latest_fx(currency, row["date"])
                 if (
                     fx_row is None
                     or not math.isfinite(fx_row["value"])
@@ -165,24 +176,18 @@ def portfolio(request: PortfolioRequest):
             value = price * quantity
             if not math.isfinite(value):
                 raise HTTPException(422, "Valeur de position trop grande.")
-            exchange_rate, fx_date = 1.0, None
-            if request.currency != "USD":
-                # FX markets close on weekends; use a known rate, never a future one.
-                fx_row = (
-                    fx_row
-                    if currency == request.currency
-                    else _latest_fx(connection, request.currency, row["date"])
+            # FX markets close on weekends; use a rate known at the closing date.
+            euro_fx = latest_fx(request.currency, row["date"])
+            if euro_fx is None or not math.isfinite(euro_fx["value"]):
+                excluded.append(
+                    {
+                        "id": asset["id"],
+                        "name": asset["name"],
+                        "reason": f"Change {request.currency} indisponible à la date du prix (7 jours maximum).",
+                    }
                 )
-                if fx_row is None or not math.isfinite(fx_row["value"]):
-                    excluded.append(
-                        {
-                            "id": asset["id"],
-                            "name": asset["name"],
-                            "reason": f"Change {request.currency} indisponible à la date du prix (7 jours maximum).",
-                        }
-                    )
-                    continue
-                exchange_rate, fx_date = fx_row["value"], fx_row["date"]
+                continue
+            exchange_rate, fx_date = euro_fx["value"], euro_fx["date"]
             converted = value / exchange_rate
             if not math.isfinite(converted):
                 raise HTTPException(422, "Valeur de position trop grande.")
@@ -221,13 +226,14 @@ def portfolio(request: PortfolioRequest):
         monthly = any(a["frequency"] == "monthly" for a, _ in histories)
         if monthly:
             # Last actually observed price in each completed month; no forward fill.
+            current_month = today.isoformat()[:7]
             histories = [
                 (
                     a,
                     {
                         d[:7]: v
                         for d, v in sorted(values.items())
-                        if d[:7] < date.today().isoformat()[:7]
+                        if d[:7] < current_month
                     },
                 )
                 for a, values in histories

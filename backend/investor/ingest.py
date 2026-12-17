@@ -2,20 +2,19 @@
 
 import argparse
 import csv
-import hashlib
 import io
-import json
 import logging
 import math
 import re
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 
 import httpx
 from openpyxl import load_workbook
 
 from investor.countries import COUNTRIES, series_for
 from investor.db import DATA_DIR, save
+from investor.imports.archive import archive_source
 from investor.imports.catalog import ARCHIVED_COMMODITIES
 from investor.imports.service import seed_commodities, seed_crypto
 
@@ -35,14 +34,7 @@ def download(url: str, extension: str) -> bytes:
             if attempt == 2:
                 raise
             time.sleep(2**attempt)
-    # Content-addressed raw archive: revisions remain reproducible.
-    raw = DATA_DIR / "raw"
-    raw.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(payload).hexdigest()
-    (raw / f"{digest}.{extension}").write_bytes(payload)
-    (raw / f"{digest}.json").write_text(
-        json.dumps({"url": url, "downloaded_at": datetime.now(UTC).isoformat()})
-    )
+    archive_source(DATA_DIR / "raw", extension, payload, {"url": url})
     return payload
 
 
@@ -58,11 +50,17 @@ def parse_world_bank(payload):
     workbook = load_workbook(io.BytesIO(payload), read_only=True, data_only=True)
     try:
         rows = list(workbook["Monthly Prices"].values)
+        month_pattern = re.compile(r"(\d{4})M(\d{2})")
         first = next(
-            i for i, row in enumerate(rows) if re.fullmatch(r"\d{4}M\d{2}", str(row[0]))
+            i for i, row in enumerate(rows) if month_pattern.fullmatch(str(row[0]))
         )
         # Workbook has a commodity name row followed by a unit row.
         names, units = rows[first - 2], rows[first - 1]
+        dated_rows = [
+            (f"{month[1]}-{month[2]}-01", row)
+            for row in rows[first:]
+            if (month := month_pattern.fullmatch(str(row[0])))
+        ]
         assets, points = [], []
         for col in range(1, len(names)):
             if not names[col]:
@@ -72,11 +70,10 @@ def parse_world_bank(payload):
             if asset_id not in ARCHIVED_COMMODITIES:
                 continue
             values = []
-            for row in rows[first:]:
-                match = re.fullmatch(r"(\d{4})M(\d{2})", str(row[0]))
+            for day, row in dated_rows:
                 value = number(row[col]) if col < len(row) else None
-                if match and value is not None:
-                    values.append((asset_id, f"{match[1]}-{match[2]}-01", value))
+                if value is not None:
+                    values.append((asset_id, day, value))
             if values:
                 assets.append(
                     (

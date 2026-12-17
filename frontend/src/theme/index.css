@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss/preflight.css" layer(base);
 @import "@fontsource-variable/inter";
 @import "./tokens.css";
 @import "./base.css";

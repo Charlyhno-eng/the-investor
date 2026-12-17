@@ -139,7 +139,7 @@ scripts/
 Banque mondiale / FRED / Yahoo → worker → archives + SQLite → API → React
 ```
 
-`data/raw/` conserve les téléchargements par SHA-256 et leur provenance ; les archives Yahoo sont des exports du tableau retourné par yfinance, avec les clôtures ajustées et non ajustées, pas les réponses HTTP brutes de Yahoo. `data/investor.sqlite3` conserve actifs, observations, imports, file des demandes et références de marché. Les écritures sont transactionnelles et idempotentes par actif/date ; réimporter corrige les valeurs sans dupliquer les points. Les historiques complets sont retéléchargés pour intégrer les révisions. La consultation des données et les analyses ne contactent aucun fournisseur.
+`data/raw/` conserve les téléchargements et leur provenance. Les exports CSV sont compressés sans perte (`.csv.gz`) et leur nom contient le SHA-256 des données décompressées. Les archives Yahoo contiennent les exports du tableau retourné par yfinance, avec les clôtures ajustées et non ajustées. `data/investor.sqlite3` conserve actifs, observations, imports, file des demandes et références de marché. Les écritures sont transactionnelles et idempotentes par actif/date ; réimporter corrige les valeurs sans dupliquer les points. Les historiques complets sont retéléchargés pour intégrer les révisions. La consultation des données et les analyses ne contactent aucun fournisseur.
 
 ```sh
 # Imports ponctuels ; ne nécessitent pas l’API

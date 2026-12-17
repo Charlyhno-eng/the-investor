@@ -1,15 +1,26 @@
 import { useLibrarySelection } from "../../lib/useLibrarySelection";
-import { Fragment, useState } from "react";
+import { Fragment, lazy, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { Asset } from "../../lib/types";
 import { PortfolioPanel } from "./PortfolioPanel";
-import { Sp500Workspace } from "./Sp500Workspace";
-import { LariWorkspace } from "./LariWorkspace";
 import {
   builtIns,
   downsideStrategy,
   type StrategyStore as Store,
 } from "./useStrategies";
+
+const Sp500Workspace = lazy(() =>
+  import("./Sp500Workspace").then(({ Sp500Workspace }) => ({
+    default: Sp500Workspace,
+  })),
+);
+const LariWorkspace = lazy(() =>
+  import("./LariWorkspace").then(({ LariWorkspace }) => ({
+    default: LariWorkspace,
+  })),
+);
+const categoryOrder = (asset: Asset) =>
+  asset.category === "stock" ? 0 : asset.category === "crypto" ? 1 : 2;
 
 export function StrategyLibrary({ store }: { store: Store }) {
   const list = useLibrarySelection<HTMLDivElement>(store.selected.id);
@@ -132,19 +143,18 @@ export function StrategyWorkspace({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const strategy = store.selected;
   const builtIn = builtIns.includes(strategy);
-  const categoryOrder = (asset: Asset) =>
-    asset.category === "stock" ? 0 : asset.category === "crypto" ? 1 : 2;
-  const available = assets
-    .filter(
-      (asset) =>
-        eligibleAssetIds.includes(asset.id) &&
-        !(asset.id in strategy.quantities),
-    )
-    .sort(
-      (a, b) =>
-        categoryOrder(a) - categoryOrder(b) ||
-        a.name.localeCompare(b.name, "fr"),
-    );
+  const { quantities } = strategy;
+  const available = useMemo(() => {
+    if (builtIn) return [];
+    const eligible = new Set(eligibleAssetIds);
+    return assets
+      .filter(({ id }) => eligible.has(id) && !(id in quantities))
+      .sort(
+        (a, b) =>
+          categoryOrder(a) - categoryOrder(b) ||
+          a.name.localeCompare(b.name, "fr"),
+      );
+  }, [assets, builtIn, eligibleAssetIds, quantities]);
   return (
     <>
       {store.error && (

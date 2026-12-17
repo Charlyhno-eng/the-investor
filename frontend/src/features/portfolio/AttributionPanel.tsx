@@ -31,21 +31,25 @@ export function AttributionPanel({
   const [period, setPeriod] = useState(false);
   const [sort, setSort] = useState("impact");
   const [expanded, setExpanded] = useState<string>();
+  const marksById = new Map(
+    positions.map((position) => [position.id, position]),
+  );
+  const correctedIds = new Set(
+    journal.costCorrections?.map((row) => row.assetId),
+  );
   const rows = held
     .filter((a) => journal.quantities[a.id] > 0)
     .map((asset) => {
       const id = asset.id,
         quantity = journal.quantities[id];
-      const mark = positions.find((p) => p.id === id);
+      const mark = marksById.get(id);
       const cost = costs[id];
       const average = cost != null && cost > 0 ? cost / quantity : undefined;
       const gain =
         mark && average !== undefined && cost != null
           ? mark.value - cost
           : undefined;
-      const manual =
-        journal.costCorrections?.some((c) => c.assetId === id) ||
-        journal.openingPrices[id] != null;
+      const manual = correctedIds.has(id) || journal.openingPrices[id] != null;
       return { asset, quantity, mark, cost, average, gain, manual };
     });
   const known = rows.filter((r) => r.gain !== undefined);

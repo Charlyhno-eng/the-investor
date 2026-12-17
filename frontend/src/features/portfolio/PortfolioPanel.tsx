@@ -1,5 +1,3 @@
-import { AttributionPanel } from "./AttributionPanel";
-import { QuantPanel } from "./QuantPanel";
 import { saveSetting } from "../../lib/profile";
 import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 import { Link } from "react-router";
@@ -41,6 +39,11 @@ const PortfolioTracker = lazy(() =>
     default: PortfolioTracker,
   })),
 );
+const AttributionPanel = lazy(() =>
+  import("./AttributionPanel").then(({ AttributionPanel }) => ({
+    default: AttributionPanel,
+  })),
+);
 const BankAccounts = lazy(() =>
   import("./BankAccounts").then(({ BankAccounts }) => ({
     default: BankAccounts,
@@ -61,6 +64,9 @@ const ValidationPanel = lazy(() =>
     default: ValidationPanel,
   })),
 );
+const QuantPanel = lazy(() =>
+  import("./QuantPanel").then(({ QuantPanel }) => ({ default: QuantPanel })),
+);
 const noLocks: string[] = [];
 const analysisTabs = [
   ["prediction", "Projection du modèle", "prediction"],
@@ -69,11 +75,11 @@ const analysisTabs = [
   ["quant", "Risque et versements", "diversification"],
 ] as const;
 const validationTabs = [
-  ["validation-volatility", "Volatilité minimale", "shield"],
-  ["validation-mean_reversion", "Retour à la moyenne", "mean-reversion"],
-  ["validation-correlation", "Corrélation minimale", "diversification"],
-  ["validation-risk_parity", "Parité de risque", "balance"],
-  ["validation-momentum_rotation", "Rotation momentum", "analysis"],
+  ["volatility", "Volatilité minimale"],
+  ["mean_reversion", "Retour à la moyenne"],
+  ["correlation", "Corrélation minimale"],
+  ["risk_parity", "Parité de risque"],
+  ["momentum_rotation", "Rotation momentum"],
 ] as const;
 
 export function PortfolioPanel({
@@ -107,7 +113,7 @@ export function PortfolioPanel({
     revision: number;
   }>();
   const [bankAccounts, setBankAccounts] = useState(readBankAccounts);
-  const [method, setMethod] = useState<string>("validation-volatility");
+  const [method, setMethod] = useState("validation-volatility");
   const [analysisTab, setAnalysisTab] = useState("prediction");
   const [bankError, setBankError] = useState("");
   const bankTotal = bankAccounts
@@ -202,7 +208,7 @@ export function PortfolioPanel({
       ),
     [assets, quantities],
   );
-  const analysisView = tab === "analysis" ? analysisTab : tab;
+  const analysisView = tab === "analysis" ? analysisTab : undefined;
   const rotationHoldings = JSON.stringify(
     assets
       .filter(
@@ -384,12 +390,7 @@ export function PortfolioPanel({
     tabs.push(["attribution", "Attribution de performance", "analysis"]);
   if (journal) tabs.push(["tracking", "Suivi et opérations", "analysis"]);
   if (!simulation) tabs.push(["bank-accounts", "Comptes bancaires", "balance"]);
-  if (journal || simulation) tabs.push(["analysis", "Analyse", "frontier"]);
-  else
-    tabs.push(
-      ["prediction", "Prédiction", "prediction"],
-      ...analysisTabs.slice(1),
-    );
+  tabs.push(["analysis", "Analyse", "frontier"]);
   if (simulation)
     tabs.push(["validation", "Validation historique", "regression"]);
 
@@ -509,15 +510,17 @@ export function PortfolioPanel({
       <TabPanel id="portfolio" value={tab}>
         {tab === "positions" && positionsHeader}
         {tab === "attribution" && journal && costs && (
-          <AttributionPanel
-            journal={journal.state}
-            assets={journal.assets}
-            revision={historyRevision}
-            held={assets}
-            positions={displayPositions}
-            costs={costs}
-            save={journal.recordAverageCost}
-          />
+          <Suspense fallback={null}>
+            <AttributionPanel
+              journal={journal.state}
+              assets={journal.assets}
+              revision={historyRevision}
+              held={assets}
+              positions={displayPositions}
+              costs={costs}
+              save={journal.recordAverageCost}
+            />
+          </Suspense>
         )}
         {!validationActive &&
           tab !== "bank-accounts" &&
@@ -610,11 +613,15 @@ export function PortfolioPanel({
             </Suspense>
           )}
           {analysisView === "quant" && (
-            <QuantPanel
-              key={holdings + historyRevision + JSON.stringify(lockedAssetIds)}
-              holdings={holdings}
-              locks={lockedAssetIds}
-            />
+            <Suspense fallback={null}>
+              <QuantPanel
+                key={
+                  holdings + historyRevision + JSON.stringify(lockedAssetIds)
+                }
+                holdings={holdings}
+                locks={lockedAssetIds}
+              />
+            </Suspense>
           )}
           {includeCorrelation && (
             <Suspense fallback={null}>
@@ -633,8 +640,8 @@ export function PortfolioPanel({
               value={method}
               onChange={(event) => setMethod(event.target.value)}
             >
-              {validationTabs.map(([key, label]) => (
-                <option key={key} value={key}>
+              {validationTabs.map(([mode, label]) => (
+                <option key={mode} value={`validation-${mode}`}>
                   {label}
                 </option>
               ))}
@@ -642,15 +649,7 @@ export function PortfolioPanel({
           </label>
         )}
         {simulation &&
-          (
-            [
-              "volatility",
-              "mean_reversion",
-              "correlation",
-              "risk_parity",
-              "momentum_rotation",
-            ] as const
-          ).map((mode) => (
+          validationTabs.map(([mode]) => (
             <div
               key={mode}
               hidden={!validationActive || method !== `validation-${mode}`}

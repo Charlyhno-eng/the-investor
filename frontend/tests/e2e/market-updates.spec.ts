@@ -156,7 +156,7 @@ test("watchlist groups classes in rail order and computes stock, ETF and crypto 
     assets.map((a) => a.id),
   );
   await page.goto("/markets/watchlist");
-  await expect(page.locator(".watchlist-class-heading")).toHaveText([
+  await expect(page.locator(".watchlist-class-heading span")).toHaveText([
     "Actions",
     "Cryptomonnaies",
     "Matières premières",
@@ -256,6 +256,7 @@ test("an identical history revision keeps the existing chart canvas", async ({
 test("catalogue reuses unchanged data and accepts a new revision", async ({
   page,
 }) => {
+  await mockApi(page);
   let changed = false;
   let hits = 0;
   await page.route("**/api/assets", (route) => {

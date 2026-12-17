@@ -1,4 +1,3 @@
-import { CompanyDescription } from "./CompanyDescription";
 import { sectorInfo, currencyCountry } from "../../lib/sectors";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
@@ -19,6 +18,11 @@ import { stockCountry } from "../../lib/countries";
 import { BitcoinComparison } from "./BitcoinComparison";
 import { MarketComparison } from "./MarketComparison";
 import { favoriteLabel, type Favorite } from "../../lib/favorites";
+const CompanyDescription = lazy(() =>
+  import("./CompanyDescription").then(({ CompanyDescription }) => ({
+    default: CompanyDescription,
+  })),
+);
 const VolatilityPanel = lazy(() =>
   import("../volatility/VolatilityPanel").then(({ VolatilityPanel }) => ({
     default: VolatilityPanel,
@@ -255,11 +259,11 @@ export function AssetDetail({
         label="Vue de l’actif"
       />
       <TabPanel id="asset" value={tab}>
-        {tab === "description" && asset.category === "stock" && (
-          <CompanyDescription key={asset.id} asset={asset} assets={assets} />
-        )}
         {tab === "bitcoin" && <BitcoinComparison asset={asset} />}
         <Suspense key={tab} fallback={null}>
+          {tab === "description" && asset.category === "stock" && (
+            <CompanyDescription key={asset.id} asset={asset} assets={assets} />
+          )}
           {supportsPrediction &&
             tab === "prediction" &&
             (loading ? (
