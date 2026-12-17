@@ -8,7 +8,7 @@ from functools import lru_cache
 
 import numpy as np
 from fastapi import HTTPException
-from scipy.optimize import minimize
+from scipy.optimize import linprog, minimize
 
 from investor.assets.comparison import INDEX, ensure_references
 from investor.db import connect
@@ -157,6 +157,20 @@ def _solve_frontier(means, covariance):
         # Equal expected returns: the efficient set collapses to the minimum-risk point.
         return coordinates(minimum, means, covariance), []
     normalized_means = (means - means.min()) / spread
+
+    # All minimum-variance portfolios share the same covariance exposure.
+    # Among ties only the highest return is efficient.
+    if np.linalg.matrix_rank(scaled) < count:
+        equalities = np.vstack((np.ones(count), scaled))
+        best = linprog(
+            -normalized_means,
+            A_eq=equalities,
+            b_eq=equalities @ minimum,
+            bounds=(0, 1),
+        )
+        if best.success and np.max(np.abs(scaled @ (best.x - minimum))) < 1e-10:
+            minimum = best.x
+            minimum_return = float(means @ minimum)
 
     def branch(endpoint):
         targets = np.linspace(minimum_return, float(endpoint), 81)

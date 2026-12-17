@@ -97,7 +97,11 @@ def test_yahoo_type_validation_and_archiving(local, monkeypatch):
         index=pd.to_datetime(["2020-01-01", "2020-01-02"]),
     )
     ticker = SimpleNamespace(
-        get_info=lambda: {"country": "France"},
+        get_info=lambda: {
+            "country": "France",
+            "industry": "Aerospace",
+            "longBusinessSummary": "  Builds aircraft. ",
+        },
         history=lambda **kwargs: frame,
         get_history_metadata=lambda: {
             "instrumentType": "EQUITY",
@@ -106,11 +110,25 @@ def test_yahoo_type_validation_and_archiving(local, monkeypatch):
         },
     )
     monkeypatch.setattr(market.yf, "Ticker", lambda symbol: ticker)
+    monkeypatch.setattr(
+        market,
+        "translate_summary",
+        lambda value: {
+            "Builds aircraft.": "Construit des avions.",
+            "Aerospace": "Aéronautique",
+        }.get(value),
+    )
     assert market.import_symbol("EX.PA", "stock") == "yf-ex.pa"
     assert local.get("/api/assets").json()[0]["unit"] == "EUR"
     assert local.get("/api/assets").json()[0]["country"] == "France"
     ticker.get_info = dict
     market.update_country(ticker, "yf-ex.pa")
+    profile = local.get("/api/assets").json()[0]
+    assert profile["business_summary"] == "Builds aircraft."
+    assert profile["summary_fr"] == "Construit des avions."
+    assert profile["industry_fr"] == "Aéronautique"
+    assert profile["industry"] == "Aerospace"
+    assert profile["summary_date"]
     assert local.get("/api/assets").json()[0]["country"] == "France"
     assert len(list((db.DATA_DIR / "raw").glob("*.csv"))) == 1
     assert len(list((db.DATA_DIR / "raw").glob("*.json"))) == 1

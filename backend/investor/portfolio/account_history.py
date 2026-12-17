@@ -14,6 +14,7 @@ from investor.db import connect
 class AccountHistoryRequest(BaseModel):
     asset_ids: list[str] = Field(max_length=1000)
     start: date
+    attribution: bool = False
 
 
 def account_history(request: AccountHistoryRequest):
@@ -60,6 +61,7 @@ def account_history(request: AccountHistoryRequest):
             return {"status": "pending"}
 
         histories = {}
+        breakdown = {}
         for asset_id, category, unit, currency, quoted in assets:
             multiplier = (
                 0.01
@@ -84,15 +86,45 @@ def account_history(request: AccountHistoryRequest):
 
             table = "price_observations" if quoted else "observations"
             rows = connection.execute(
-                f"SELECT p.date, p.value * ({rates}) * ? AS value FROM {table} AS p "
+                f"SELECT p.date, p.value AS native, p.value * ({rates}) * ? AS value FROM {table} AS p "
                 "WHERE p.asset_id=? AND p.date BETWEEN ? AND ? AND p.value>0 ORDER BY p.date",
                 (*parameters, multiplier, asset_id, lower, end),
             )
-            histories[asset_id] = [
-                [row["date"], row["value"]]
-                for row in rows
-                if row["value"] is not None
-                and math.isfinite(row["value"])
-                and row["value"] > 0
-            ]
-        return {"status": "ready", "histories": histories, "unavailable": unavailable}
+            histories[asset_id] = []
+            factors = {}
+            for row in rows:
+                value = row["value"]
+                if value is not None and math.isfinite(value) and value > 0:
+                    histories[asset_id].append([row["date"], value])
+                    if request.attribution:
+                        factors[row["date"]] = value / row["native"]
+            if not request.attribution:
+                continue
+            coverage = (
+                connection.execute(
+                    "SELECT first_date,last_date FROM dividend_imports WHERE asset_id=?",
+                    (asset_id,),
+                ).fetchone()
+                if quoted
+                else None
+            )
+            dividends = {}
+            if quoted:
+                for event in connection.execute(
+                    "SELECT date,amount FROM dividends WHERE asset_id=? AND date BETWEEN ? AND ?",
+                    (asset_id, lower, end),
+                ):
+                    day = event["date"]
+                    dividends[day] = (
+                        event["amount"] * factors[day] if day in factors else None
+                    )
+            breakdown[asset_id] = {
+                "factors": factors,
+                "dividends": dividends,
+                "quoted": quoted,
+                "coverage": list(coverage) if coverage else None,
+            }
+        result = {"status": "ready", "histories": histories, "unavailable": unavailable}
+        if request.attribution:
+            result["breakdown"] = breakdown
+        return result

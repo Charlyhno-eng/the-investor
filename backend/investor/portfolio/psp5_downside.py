@@ -81,6 +81,9 @@ class DownsideSimulation:
         self.days = [source["days"][-1], *source["synthetic_days"]]
         start = source["start"]
         self.years = (date.fromisoformat(self.days[-1]) - start).days / 365.25
+        self.durations = np.diff(np.array(self.days[1:], dtype="datetime64[D]")).astype(
+            float
+        )
         self.quarters = [0]
         for q in range(1, request.years * 4 + 1):
             at = bisect_left(self.days, months_before(start, -3 * q).isoformat())
@@ -96,6 +99,7 @@ class DownsideSimulation:
         prices = np.r_[s["prices"], s["anchor"] * np.exp(np.cumsum(increments))]
         if not np.all(np.isfinite(prices) & (prices > 0)):
             return dict(status="insufficient", message="Cours simulés hors limites.")
+        invested = np.zeros((len(self.days), 2))
         curves, costs, turnover = psp5_agreement.books(
             s["days"] + s["synthetic_days"],
             prices,
@@ -103,7 +107,11 @@ class DownsideSimulation:
             r.initial_capital,
             r.fee_rate,
             r.whole_shares,
+            invested=invested,
             prefix=self.prefix,
+            target=psp5_agreement.recovery_targets(prices)
+            if r.strategy == "recovery"
+            else None,
         )
         changes = curves[1:] / curves[:-1] - 1
         q = curves[self.quarters]
@@ -119,6 +127,12 @@ class DownsideSimulation:
                 benchmark=i == 0,
             )
             row.update(
+                market_exposure=float(
+                    np.average(
+                        np.clip(invested[1:-1, i] / curves[1:-1, i], 0, 1),
+                        weights=self.durations,
+                    )
+                ),
                 cost_eur=float(costs[i]),
                 annual_turnover=float(turnover[i] / self.years),
                 worst_quarter=float(quarters[:, i].min()) if len(quarters) else None,
@@ -147,7 +161,7 @@ class DownsideSimulation:
         )
 
     def simulate(self, seeds):
-        if self.prefix is None:
+        if self.prefix is None and self.request.strategy == "downside":
             self.prefix = psp5_agreement.expert_history(
                 self.source["days"], self.source["prices"]
             )

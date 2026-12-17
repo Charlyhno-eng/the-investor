@@ -516,3 +516,170 @@
 .performance-metrics-panel .metric-value i {
   height: 12px;
 }
+
+.watch-overview .portfolio-content {
+  container-type: inline-size;
+}
+.watch-overview .table-scroll,
+.portfolio-panel .holdings-overview {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--sidebar);
+}
+:is(.watch-overview, .holdings-overview) .positions-table {
+  font-variant-numeric: tabular-nums;
+}
+:is(.watch-overview, .holdings-overview) .positions-table tbody :is(th, td) {
+  height: auto;
+  padding: 15px 20px;
+}
+:is(.watch-overview, .holdings-overview) .positions-table tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.watch-overview, .holdings-overview) .positions-table a {
+  font-size: 14px;
+  font-weight: 550;
+}
+:is(.watch-overview, .holdings-overview) .positions-table a:hover {
+  color: var(--accent);
+}
+:is(.watch-overview, .holdings-overview)
+  .positions-table
+  .watchlist-class-heading
+  th {
+  padding: 9px 20px !important;
+  color: var(--accent);
+  background: linear-gradient(90deg, #efb18014, transparent);
+}
+.watchlist-class-heading b {
+  display: inline-block;
+  margin-left: 6px;
+  background: #ffffff0d;
+  border-radius: 8px;
+  padding: 2px 7px;
+  color: var(--muted);
+}
+:is(.watch-overview, .holdings-overview)
+  tr:not(.watchlist-class-heading)
+  > :last-child {
+  text-align: right;
+}
+:is(.watch-overview, .holdings-overview) .watch-date {
+  color: var(--muted);
+}
+:is(.watch-overview, .holdings-overview) .momentum-cell[style] {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 90px;
+}
+:is(.watch-overview, .holdings-overview) .momentum-cell[style]::after {
+  content: "";
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    currentColor var(--momentum),
+    #ffffff14 var(--momentum)
+  );
+}
+@container (max-width: 680px) {
+  .watch-overview .positions-table :is(thead, tbody) {
+    display: block;
+  }
+  .watch-overview .positions-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .watch-overview .positions-table tr > :is(td, th) {
+    padding: 6px 12px;
+    border: 0;
+    white-space: normal;
+  }
+  .watch-overview .positions-table .watchlist-class-heading {
+    display: block;
+    padding: 0;
+  }
+  .watch-overview .watchlist-class-heading th {
+    display: block;
+  }
+  .watch-overview tr > :nth-child(even) {
+    text-align: right;
+  }
+  .watch-overview .positions-table thead th {
+    font-size: 9px;
+    letter-spacing: 0.03em;
+  }
+}
+.risk-map-legend .risk-minimum-key {
+  color: #77cbb3;
+  font-variant-numeric: tabular-nums;
+}
+.risk-minimum-key::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.holdings-overview .positions-table thead th {
+  white-space: normal;
+  line-height: 1.55;
+  padding: 14px 12px;
+}
+.holdings-overview .positions-table tbody tr:not(.watchlist-class-heading) > * {
+  padding: 14px 12px;
+}
+.holdings-overview .positions-table tbody tr:not(.watchlist-class-heading) th {
+  min-width: 154px;
+  max-width: 250px;
+}
+.holdings-overview .watchlist-class-heading span {
+  position: sticky;
+  left: 16px;
+}
+.holdings-overview
+  .positions-table
+  tr:not(.watchlist-class-heading)
+  > :first-child {
+  padding-left: 20px;
+}
+.holdings-overview
+  .positions-table
+  tr:not(.watchlist-class-heading)
+  > :last-child {
+  padding-right: 20px;
+}
+.holdings-overview
+  .positions-table
+  tbody
+  tr:not(.watchlist-class-heading):hover {
+  background: #ffffff06;
+}
+.holdings-overview
+  .positions-table
+  tr:not(.watchlist-class-heading)
+  > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sidebar);
+  box-shadow: 1px 0 var(--line);
+}
+@media (max-width: 600px) {
+  .holdings-overview
+    .positions-table
+    tbody
+    tr:not(.watchlist-class-heading)
+    th {
+    min-width: 114px;
+    max-width: 132px;
+    padding-left: 12px;
+  }
+}

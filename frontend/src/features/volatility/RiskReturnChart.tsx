@@ -138,6 +138,7 @@ export function RiskReturnChart({
     () => chartLayout(result, portfolio, width),
     [result, portfolio, width],
   );
+  const minimum = result.frontier[0];
   const allocationCloud = useMemo(
     () =>
       width > 0 ? (
@@ -250,6 +251,7 @@ export function RiskReturnChart({
               </g>
             );
           })}
+          {allocationCloud}
           {result.lower_frontier.length > 1 && (
             <path
               className="risk-lower-frontier"
@@ -267,11 +269,22 @@ export function RiskReturnChart({
               d={path(result.frontier)}
               fill="none"
               stroke="#e6eaf7"
-              strokeWidth="1.7"
+              strokeWidth="2.3"
               strokeLinejoin="round"
             />
           )}
-          {allocationCloud}
+          {minimum && (
+            <circle
+              className="risk-minimum"
+              cx={x(minimum)}
+              cy={y(minimum)}
+              r={8}
+              fill="none"
+              stroke="#77cbb3"
+              strokeWidth={2}
+              pointerEvents="none"
+            />
+          )}
           {!compact && showScale && (
             <g className="risk-colorbar">
               <defs>
@@ -391,6 +404,12 @@ export function RiskReturnChart({
         )}
       </div>
       <div className="risk-map-legend">
+        {minimum && (
+          <span className="risk-minimum-key">
+            Volatilité minimale {pct(minimum.volatility)} · Rendement{" "}
+            {pct(minimum.return)}
+          </span>
+        )}
         {result.frontier.length > 1 && (
           <span>
             <i className="risk-legend-line" />

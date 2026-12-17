@@ -252,3 +252,103 @@
   gap: 8px 16px;
   min-width: 0;
 }
+
+.strategy-library .strategy-list {
+  gap: 8px;
+  margin-top: 16px;
+}
+.strategy-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 2px;
+}
+.strategy-list button + .strategy-group {
+  margin-top: 8px;
+}
+.strategy-list .strategy-list-title {
+  align-items: flex-start;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.strategy-list-title svg {
+  flex: none;
+  margin-top: 1px;
+}
+.strategy-list button small {
+  margin-left: 25px;
+  font-size: 11px;
+}
+.strategy-list button.selected {
+  box-shadow: inset 3px 0 currentColor;
+}
+
+.strategy-library form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 8px;
+}
+.strategy-library form .primary-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+}
+.strategy-library .strategy-list button {
+  padding: 12px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.strategy-list button:not(.selected) .strategy-list-title svg {
+  color: var(--muted);
+}
+.strategy-library .strategy-list button.strategy-built-in:not(.selected) {
+  border-color: #83b4ee35;
+  background: #83b4ee06;
+}
+.strategy-library .strategy-list button:not(.selected):hover {
+  background: var(--hover);
+}
+@media (max-width: 700px) {
+  .strategy-library .strategy-list button {
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+  .strategy-library .strategy-list button small,
+  .strategy-library .strategy-group {
+    display: none;
+  }
+  .strategy-library .strategy-list {
+    gap: 6px;
+  }
+  .strategy-library .strategy-list button + .strategy-group {
+    margin: 0;
+  }
+}
+.strategy-method {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.strategy-method select {
+  min-width: 0;
+  width: min(260px, 100%);
+}
+.strategy-built-in-workspace .validation-controls {
+  align-items: end;
+  row-gap: 14px;
+}
+.strategy-built-in-workspace .portfolio-section-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}

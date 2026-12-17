@@ -37,6 +37,7 @@ class ValidationRequest(BaseModel):
         "momentum_rotation",
         "etf_switch",
         "psp5_downside",
+        "psp5_recovery",
     ] = "volatility"
     years: Literal[1, 3, 5, 10] = 5
     fee_rate: float = Field(default=0.005, ge=0, le=0.1, allow_inf_nan=False)
@@ -65,7 +66,7 @@ class ValidationRequest(BaseModel):
     def chronological_dates(self):
         if self.start_date and self.end_date and self.start_date >= self.end_date:
             raise ValueError("La date de début doit précéder la date de fin.")
-        if self.mode in ("etf_switch", "psp5_downside"):
+        if self.mode in ("etf_switch", "psp5_downside", "psp5_recovery"):
             if "fee_rate" not in self.model_fields_set:
                 self.fee_rate = 0.0012
             if self.asset_ids != ["yf-psp5.pa"]:
@@ -137,7 +138,8 @@ def validation_data(
     request = request.model_copy(
         update={"fee_rate": request.fee_rate + request.spread_bps / 20000}
     )
-    downside = request.mode == "psp5_downside"
+    recovery = request.mode == "psp5_recovery"
+    downside = recovery or request.mode == "psp5_downside"
     rotation = request.mode == "momentum_rotation"
     assets = [dict(a) for a in assets]
     if rotation and any(
@@ -356,7 +358,13 @@ def validation_data(
     passive_entered = np.zeros(count, dtype=bool)
     buy_hold_entered = np.zeros(count, dtype=bool)
     # Independent initial budgets drift without transfers or weight resets.
-    agreement = psp5_agreement.targets(days, signal_prices[:, 0]) if downside else None
+    agreement = (
+        psp5_agreement.recovery_targets(signal_prices[:, 0])
+        if recovery
+        else psp5_agreement.targets(days, signal_prices[:, 0])
+        if downside
+        else None
+    )
     sleeve_names = ("downside",) if downside else etf_switch.SLEEVE_NAMES
     etf_values = np.zeros(len(sleeve_names))
     etf_cash = 100 * np.array([1.0] if downside else etf_switch.INITIAL_SHARES)
@@ -544,7 +552,12 @@ def validation_data(
                         dates[signal],
                         tradable[signal],
                     )
-                elif request.mode in ("mean_reversion", "etf_switch", "psp5_downside"):
+                elif request.mode in (
+                    "mean_reversion",
+                    "etf_switch",
+                    "psp5_downside",
+                    "psp5_recovery",
+                ):
                     target = signal_values / signal_total
                 elif np.any(eligible):
                     subset = current[eligible]
@@ -613,6 +626,7 @@ def validation_data(
                     "mean_reversion",
                     "etf_switch",
                     "psp5_downside",
+                    "psp5_recovery",
                 ):
                     active["costs"][key] = active["turnover"][key] = 0.0
                     continue
@@ -908,7 +922,9 @@ def validation_data(
                         )
                     )
                     if downside:
-                        reason = "agreement_rebalance"
+                        reason = (
+                            "recovery_rebalance" if recovery else "agreement_rebalance"
+                        )
                     record_trades(
                         before, after, i, signal, [score], [reason], sleeve=name
                     )
@@ -1002,7 +1018,8 @@ def validation_data(
         "requested_start": requested.isoformat(),
         "training_years": None if downside else training_months / 12,
         "holding_months": None
-        if request.mode in ("mean_reversion", "etf_switch", "psp5_downside")
+        if request.mode
+        in ("mean_reversion", "etf_switch", "psp5_downside", "psp5_recovery")
         else 3,
         "reporting_months": 3,
         "fee_rate": commission_rate,

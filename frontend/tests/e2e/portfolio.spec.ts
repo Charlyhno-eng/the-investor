@@ -13,6 +13,12 @@ test("quantities persist and drive allocation and correlations", async ({
   );
   await page.goto("/markets/portfolio");
   await page.getByText("Liste des positions", { exact: true }).click();
+  const holdings = page.locator(".holdings-overview");
+  await expect(holdings.locator(".watchlist-class-heading")).toHaveCount(2);
+  await holdings.screenshot({
+    path: test.info().outputPath("positions.png"),
+    scale: "css",
+  });
   await page.getByLabel("Quantité Action test", { exact: true }).fill("2.5");
   await page.getByLabel("Quantité Bitcoin", { exact: true }).fill("1");
   await expect(page.getByRole("cell", { name: /200,00\s*€/ })).toBeVisible();
@@ -152,7 +158,9 @@ test("portfolio tables expand to show every position and correlation row", async
     page.getByRole("heading", { name: "Portfolio", exact: true }),
   ).toBeVisible();
   await page.getByText("Liste des positions", { exact: true }).click();
-  await expect(page.locator(".positions-table tbody tr")).toHaveCount(9);
+  await expect(page.locator(".positions-table tbody tr:has(td)")).toHaveCount(
+    9,
+  );
   for (const selector of [".positions-table", ".correlation-table"]) {
     if (selector.includes("correlation")) {
       await page.getByRole("tab", { name: "Analyse", exact: true }).click();
@@ -160,7 +168,7 @@ test("portfolio tables expand to show every position and correlation row", async
         .getByRole("tab", { name: "Corrélations", exact: true })
         .click();
     }
-    await expect(page.locator(`${selector} tbody tr`)).toHaveCount(9);
+    await expect(page.locator(`${selector} tbody tr:has(td)`)).toHaveCount(9);
     expect(
       await page.locator(selector).evaluate((table) => {
         const wrapper = table.closest(".table-scroll")!;

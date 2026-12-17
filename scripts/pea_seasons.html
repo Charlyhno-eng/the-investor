@@ -1,0 +1,38 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quatre saisons · Comparatif</title>
+<style>
+*{box-sizing:border-box}body{background:#0d1521;color:#e8eef6;font:15px/1.55 system-ui;margin:0}main{max-width:1070px;margin:auto;padding:5vw 20px}header{color:#8edfc8;letter-spacing:.15em;font-size:12px}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;line-height:1.15;margin:15px 0}p{color:#b4c3d6;max-width:80ch}nav{display:flex;gap:12px;flex-wrap:wrap;margin:25px 0}select,button{color:inherit;font:inherit;background:#182639;border:1px solid #33475e;padding:10px 12px;border-radius:8px;cursor:pointer}button{padding:4px 8px;font-size:13px}section{overflow:auto;border-radius:14px;border:1px solid #29394c}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums;background:#111e2d}td,th{padding:12px;text-align:right;border-bottom:1px solid #233448}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:#b6c8dc}tr.ref{background:#1b3941;color:#9be7ce}td.bar{background:linear-gradient(to left,#447fa044 var(--n),transparent var(--n))}td.loss{background:linear-gradient(to left,#cd8e6140 var(--n),transparent var(--n))}small{display:block;color:#aabed2;margin:16px 0}strong{color:#a1e5d6}tr:hover{background:#223549}label{display:flex;align-items:center;gap:6px}input{accent-color:#83dbc2}label[hidden],select[hidden]{display:none}
+</style>
+<main><header>THE INVESTOR　 /　 ÉTUDE DU 17 DÉCEMBRE 2026</header>
+<h1>Quel rendement pour quelle baisse ?</h1>
+<p>Compare les stratégies à partir de 10 000 € investis. Chaque période repart du même capital. La baisse maximale mesure la chute du portefeuille depuis son précédent sommet.</p>
+<nav><select id="group" aria-label="Univers"><option value="pea">ETF PEA · 16 finalistes et 2 témoins</option><option value="other">Multi-actifs · hors PEA</option><option value="stress">Crises · fonds américains en euros</option></select>
+<select id="period" aria-label="Période"><option value="3">2016 – 16 déc. 2026</option><option value="0">2016 – 2021</option><option value="1">2022 – 2024</option><option value="2">2025 – 16 déc. 2026</option></select>
+<select id="crisis" aria-label="Crise" hidden></select><label id="fees"><input id="fee" type="checkbox">Frais doublés · 0,24 %</label></nav>
+<p id="note"></p>
+<section><table><thead><tr><th>Stratégie</th><th><button id="ret"></button></th><th><button id="dd">Baisse max.</button></th><th><button id="vol">Volatilité</button></th><th><button id="sh">Sharpe</button></th></tr></thead><tbody></tbody></table></section>
+<small>Clique sur un indicateur pour trier les lignes. Les barres indiquent les amplitudes absolues. La volatilité et le Sharpe sont annualisés avec 252 séances et un taux sans risque nul.</small>
+<p>Les règles de filtrage réduisent l’exposition et conservent le solde en liquidités. Les termes « croissance » et « inflation » désignent des indicateurs de marché. Les tests de crise utilisent des substituts américains et un autre calendrier de clôture.</p>
+<small>Source des cours · Yahoo Finance. Change des crises · BCE. Frais de base de 0,12 % par ordre. Les résultats passés ne garantissent aucun rendement futur.</small></main>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const names={five:"Cinq modèles · S&P 500",passive:"S&P 500 conservé",dual1:"Nasdaq · signal S&P 500",dual2:"25 % zone euro",dual3:"25 % Asie hors Japon",global:"25 % international",regime:"Nasdaq · croissance",rotation:"Rotation · volatilité inverse",relative:"Nasdaq · risque relatif",down:"Nasdaq · risque baissier",target:"Nasdaq · volatilité cible",cycle:"Nasdaq · quatre régimes",cycleRisk:"Nasdaq · régimes et risque",haven:"Or ou obligations",double:"Or et obligations",curve:"Obligations longues / moyennes",deep:"Repli prolongé",either:"Repli ou double alerte",stock:"S&P 500 conservé",risk_parity:"Parité de risque",parity:"Parité de risque",seasons:"Quatre saisons",permanent:"Permanent",balanced:"60 % actions / 40 % obligations",inflation:"Quatre saisons avec indexation",nasdaq:"Nasdaq · signal S&P 500",seasonsTrend:"Quatre saisons · tendance",regimes:"Allocation selon quatre régimes"};
+const periods=["2000 – 2002","2003 – 2006","Oct. 2007 – mars 2009","2008","Fév. – mars 2020","2022","2008 – 2015","2016 – 16 déc. 2026","2008 – 16 déc. 2026"];
+periods.forEach((v,i)=>el("crisis").add(new Option(v,i)));el("crisis").value=2;
+let sort=0,dir=-1;
+function render(){
+const g=el("group").value,c=g==="stress",p=+el("period").value;
+el("crisis").hidden=!c;el("period").hidden=c;el("fees").hidden=g!=="pea";
+const rows=Object.entries(c?Object.values(data.stress)[+el("crisis").value]:g==="pea"?data.pea[p*2+Number(el("fee").checked)]:data.other[p]).map(([k,v])=>[k,c?[v[0],...v.slice(2)]:v]);
+el("note").textContent=c?"Rendement cumulé sur toute la période. Les actifs du quatre saisons ne disposent pas tous d’un historique avant 2007.":g==="pea"?"Les cinq modèles servent de référence. Les variantes Nasdaq utilisent le signal du S&P 500.":"Les fonds américains sont convertis en euros. Les parts fractionnaires et le réinvestissement des distributions sont simulés.";
+const maxima=[0,1].map(j=>Math.max(...rows.map(r=>Math.abs(r[1][j]))));
+["ret","dd","vol","sh"].forEach((id,j)=>el(id).textContent=[c?"Cumul":"Rendement / an","Baisse max.","Volatilité","Sharpe"][j]+(j===sort?(dir<0?" ↓":" ↑"):""));
+const body=document.querySelector("tbody");body.replaceChildren();
+for(const [k,v] of rows.sort((a,b)=>dir*(a[1][sort]-b[1][sort]))){
+const row=body.insertRow();if(k==="five"||k==="stock")row.className="ref";
+row.insertCell().textContent=names[k.split("/")[0]];v.forEach((n,j)=>{const cell=row.insertCell();cell.textContent=(n*(j===3?1:100)).toFixed(2).replace(".",",")+(j===3?"":" %");if(j<2){cell.className=j===1?"loss":"bar";cell.style.setProperty("--n",100*Math.abs(n)/maxima[j]+"%")}})}
+}
+document.querySelector("nav").onchange=render;
+["ret","dd","vol","sh"].forEach((id,j)=>el(id).onclick=()=>{dir=sort===j?-dir:j===2?1:-1;sort=j;render()});render();
+</script></html>

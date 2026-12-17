@@ -122,3 +122,12 @@ def test_frontier_cache_isolated_from_callers_and_input_changes():
     assert changed[0]["volatility"] == pytest.approx(2 * repeated[0]["volatility"])
     means[1] = 0.3
     assert markowitz_frontier(means, covariance)[0][-1]["return"] == pytest.approx(30)
+
+
+def test_only_best_return_at_equal_risk_is_efficient():
+    for variance in (0, 0.04):
+        means = np.array([0.03, 0.12, 0.07])
+        upper, lower = markowitz_frontier(means, np.full((3, 3), variance))
+        assert len(upper) == 1
+        assert upper[0]["return"] == pytest.approx(12)
+        assert lower[-1]["return"] == pytest.approx(3)

@@ -1,3 +1,4 @@
+import { metricRows } from "./strategyMetrics";
 import { number, percent } from "../../lib/format";
 
 type Row = {
@@ -7,7 +8,7 @@ type Row = {
   ties: number;
   benchmark_mean: number | null;
   strategy_mean: number | null;
-  lower_is_better: boolean;
+  lower_is_better: boolean | null;
 };
 export type BatchResult = {
   status: "running" | "complete";
@@ -18,28 +19,22 @@ export type BatchResult = {
   metrics: Record<string, Row>;
 };
 const metrics = [
-  ["total_return", "Rendement net", "percent"],
-  ["cagr", "CAGR net", "percent"],
-  ["max_drawdown", "Drawdown maximal", "percent"],
-  ["volatility", "Volatilité annualisée", "percent"],
-  ["downside_volatility", "Volatilité baissière", "percent"],
-  ["sharpe", "Sharpe · taux de référence 0 %", "number"],
-  ["sortino", "Sortino", "number"],
-  ["calmar", "Calmar", "number"],
-  ["worst_quarter", "Pire trimestre complet", "percent"],
-  ["positive_quarters", "Trimestres complets positifs", "number"],
-  ["annual_turnover", "Rotation annuelle hors entrée", "percent"],
-  ["cost_eur", "Frais payés (€)", "number"],
+  ...metricRows,
+  { key: "downside_volatility", label: "Volatilité baissière" },
+  { key: "sortino", label: "Sortino", format: "number" },
+  { key: "calmar", label: "Calmar", format: "number" },
 ] as const;
 
 export function Sp500BatchTable({
   result,
   running,
   strategyName,
+  reference = "Buy & Hold",
 }: {
   result: BatchResult;
   running: boolean;
   strategyName: string;
+  reference?: string;
 }) {
   return (
     <>
@@ -72,15 +67,19 @@ export function Sp500BatchTable({
           <thead>
             <tr>
               <th scope="col">Indicateur</th>
-              <th scope="col">Buy & Hold · moyenne</th>
+              <th scope="col">{reference} · moyenne</th>
               <th scope="col">{strategyName} · moyenne</th>
-              <th scope="col">Buy & Hold gagne</th>
+              <th scope="col">{reference} gagne</th>
               <th scope="col">{strategyName} gagne</th>
               <th scope="col">Égalités</th>
             </tr>
           </thead>
           <tbody>
-            {metrics.map(([key, label, format]) => {
+            {metrics.map((metric) => {
+              const { key, label } = metric;
+              const format = "format" in metric ? metric.format : "percent";
+              const neutral =
+                key === "market_exposure" || key === "winning_quarters";
               const row = result.metrics[key];
               const display = (value: number | null) =>
                 value == null
@@ -89,16 +88,24 @@ export function Sp500BatchTable({
                     ? percent(value)
                     : number(value, 2);
               const winRate = (wins: number) =>
-                row?.valid ? percent(wins / row.valid) : "—";
+                !neutral && row?.valid ? percent(wins / row.valid) : "—";
               return (
                 <tr key={key}>
                   <th scope="row">
                     {label}
                     <small>
-                      {row?.lower_is_better ? "Plus faible" : "Plus élevé"}
+                      {neutral
+                        ? "Moyenne par parcours"
+                        : row?.lower_is_better
+                          ? "Plus faible"
+                          : "Plus élevé"}
                     </small>
                   </th>
-                  <td>{display(row?.benchmark_mean ?? null)}</td>
+                  <td>
+                    {key === "winning_quarters"
+                      ? "—"
+                      : display(row?.benchmark_mean ?? null)}
+                  </td>
                   <td>{display(row?.strategy_mean ?? null)}</td>
                   <td
                     data-best={

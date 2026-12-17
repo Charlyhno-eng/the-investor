@@ -99,7 +99,7 @@ test("narrow navigation and keyboard tabs keep their targets in view", async ({
     );
   await page.getByRole("button", { name: "Créer une stratégie" }).click();
   await expect(
-    page.getByRole("tab", { name: "Rotation momentum" }),
+    page.getByRole("tab", { name: "Validation historique" }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -117,6 +117,7 @@ test("library search handles accents and the chart tooltip stays in the viewport
   const search = page.getByRole("textbox", {
     name: "Rechercher un actif local",
   });
+  await expect(search).toBeVisible();
   await page.keyboard.press("/");
   await expect(search).toBeFocused();
   await search.fill("  societe  ");

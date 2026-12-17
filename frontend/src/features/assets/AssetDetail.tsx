@@ -1,3 +1,4 @@
+import { CompanyDescription } from "./CompanyDescription";
 import { sectorInfo, currencyCountry } from "../../lib/sectors";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
@@ -134,6 +135,8 @@ export function AssetDetail({
   const tabs: [string, string, string][] = [
     ["chart", "Vue du marché", "stock"],
   ];
+  if (asset.category === "stock")
+    tabs.push(["description", "Description", "info"]);
   if (asset.category === "crypto")
     tabs.push(["bitcoin", "Face au Bitcoin", "crypto"]);
   if (supportsRegression) tabs.push(["reversion", "Régression", "regression"]);
@@ -252,6 +255,9 @@ export function AssetDetail({
         label="Vue de l’actif"
       />
       <TabPanel id="asset" value={tab}>
+        {tab === "description" && asset.category === "stock" && (
+          <CompanyDescription key={asset.id} asset={asset} assets={assets} />
+        )}
         {tab === "bitcoin" && <BitcoinComparison asset={asset} />}
         <Suspense key={tab} fallback={null}>
           {supportsPrediction &&

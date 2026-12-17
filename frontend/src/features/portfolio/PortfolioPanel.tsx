@@ -1,3 +1,5 @@
+import { AttributionPanel } from "./AttributionPanel";
+import { QuantPanel } from "./QuantPanel";
 import { saveSetting } from "../../lib/profile";
 import { useLoadingIndicator } from "../../lib/useLoadingIndicator";
 import { Link } from "react-router";
@@ -64,6 +66,7 @@ const analysisTabs = [
   ["prediction", "Projection du modèle", "prediction"],
   ["correlation", "Corrélations", "correlation"],
   ["volatility", "Frontières d’efficience", "frontier"],
+  ["quant", "Risque et versements", "diversification"],
 ] as const;
 const validationTabs = [
   ["validation-volatility", "Volatilité minimale", "shield"],
@@ -104,6 +107,7 @@ export function PortfolioPanel({
     revision: number;
   }>();
   const [bankAccounts, setBankAccounts] = useState(readBankAccounts);
+  const [method, setMethod] = useState<string>("validation-volatility");
   const [analysisTab, setAnalysisTab] = useState("prediction");
   const [bankError, setBankError] = useState("");
   const bankTotal = bankAccounts
@@ -210,7 +214,7 @@ export function PortfolioPanel({
       .map((asset) => ({ asset_id: asset.id })),
   );
   const includeCorrelation = analysisView === "correlation";
-  const validationActive = tab.startsWith("validation-");
+  const validationActive = tab === "validation";
   useEffect(() => {
     if (validationActive) return;
     const controller = new AbortController();
@@ -376,15 +380,18 @@ export function PortfolioPanel({
   const tabs: (readonly [string, string, string])[] = [
     ["positions", "Positions", "layers"],
   ];
+  if (journal)
+    tabs.push(["attribution", "Attribution de performance", "analysis"]);
   if (journal) tabs.push(["tracking", "Suivi et opérations", "analysis"]);
   if (!simulation) tabs.push(["bank-accounts", "Comptes bancaires", "balance"]);
-  if (journal) tabs.push(["analysis", "Analyse", "frontier"]);
+  if (journal || simulation) tabs.push(["analysis", "Analyse", "frontier"]);
   else
     tabs.push(
       ["prediction", "Prédiction", "prediction"],
       ...analysisTabs.slice(1),
     );
-  if (simulation) tabs.push(...validationTabs);
+  if (simulation)
+    tabs.push(["validation", "Validation historique", "regression"]);
 
   return (
     <section
@@ -493,7 +500,6 @@ export function PortfolioPanel({
         label="Vues du Portfolio"
         value={tab}
         tabs={tabs}
-        dividerBefore={simulation ? validationTabs[0][0] : undefined}
         onChange={(key) => {
           if (key !== "positions") setPositionsOpen(false);
           setCashEditor(undefined);
@@ -502,6 +508,17 @@ export function PortfolioPanel({
       />
       <TabPanel id="portfolio" value={tab}>
         {tab === "positions" && positionsHeader}
+        {tab === "attribution" && journal && costs && (
+          <AttributionPanel
+            journal={journal.state}
+            assets={journal.assets}
+            revision={historyRevision}
+            held={assets}
+            positions={displayPositions}
+            costs={costs}
+            save={journal.recordAverageCost}
+          />
+        )}
         {!validationActive &&
           tab !== "bank-accounts" &&
           analysisView !== "prediction" &&
@@ -552,7 +569,7 @@ export function PortfolioPanel({
             id="portfolio-analysis"
             label="Outils d’analyse"
             value={analysisTab}
-            tabs={analysisTabs}
+            tabs={simulation ? analysisTabs.slice(0, 3) : analysisTabs}
             onChange={setAnalysisTab}
           />
         )}
@@ -592,6 +609,13 @@ export function PortfolioPanel({
               />
             </Suspense>
           )}
+          {analysisView === "quant" && (
+            <QuantPanel
+              key={holdings + historyRevision + JSON.stringify(lockedAssetIds)}
+              holdings={holdings}
+              locks={lockedAssetIds}
+            />
+          )}
           {includeCorrelation && (
             <Suspense fallback={null}>
               <CorrelationPanel
@@ -602,6 +626,21 @@ export function PortfolioPanel({
             </Suspense>
           )}
         </TabPanel>
+        {simulation && validationActive && (
+          <label className="strategy-method">
+            Méthode
+            <select
+              value={method}
+              onChange={(event) => setMethod(event.target.value)}
+            >
+              {validationTabs.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {simulation &&
           (
             [
@@ -612,7 +651,10 @@ export function PortfolioPanel({
               "momentum_rotation",
             ] as const
           ).map((mode) => (
-            <div key={mode} hidden={tab !== `validation-${mode}`}>
+            <div
+              key={mode}
+              hidden={!validationActive || method !== `validation-${mode}`}
+            >
               <Suspense fallback={null}>
                 <ValidationPanel
                   holdings={

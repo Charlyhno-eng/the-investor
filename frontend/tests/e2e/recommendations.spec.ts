@@ -18,5 +18,6 @@ test("keeps analysis off the portfolio’s main tab bar", async ({ page }) => {
     "Projection du modèle",
     "Corrélations",
     "Frontières d’efficience",
+    "Risque et versements",
   ]);
 });

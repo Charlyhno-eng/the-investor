@@ -3,12 +3,20 @@
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
-from investor.portfolio import psp5_downside
+from investor.portfolio import (
+    basket_simulation,
+    cac40,
+    lari,
+    psp5_downside,
+    sp500_rotation,
+)
 from investor.portfolio.account_history import AccountHistoryRequest, account_history
 from investor.portfolio.live import LiveQuotesRequest, live_quotes
 from investor.portfolio.performance import PerformanceRequest, portfolio_performance
 from investor.portfolio.prediction import prediction_history
+from investor.portfolio.quantitative import Plan, analyze
 from investor.portfolio.regression import RegressionRequest, regression_deviations
+from investor.portfolio.robustness import Audit, audit
 from investor.portfolio.service import PortfolioRequest, portfolio
 from investor.portfolio.sp500_simulation import (
     Sp500BatchRequest,
@@ -90,3 +98,46 @@ def get_portfolio_prediction(payload: PortfolioRequest, request: Request):
 @router.get("/portfolio/psp5-downside")
 def psp5_downside_history():
     return psp5_downside.history()
+
+
+@router.post("/portfolio/quantitative")
+def quantitative(payload: Plan):
+    return analyze(payload)
+
+
+@router.post("/portfolio/robustness")
+def robustness(payload: Audit):
+    return audit(payload)
+
+
+@router.post("/portfolio/lari")
+def lari_history(payload: lari.LariRequest, request: Request):
+    return series_response(lari.run(lari.history(), payload), request)
+
+
+@router.post("/portfolio/sp500-rotation")
+def rotation_history(payload: lari.LariRequest, request: Request):
+    return series_response(
+        sp500_rotation.run(sp500_rotation.history(), payload), request
+    )
+
+
+@router.post("/portfolio/cac40")
+def cac_history(payload: lari.LariRequest, request: Request):
+    return series_response(cac40.run(cac40.history(), payload), request)
+
+
+@router.post("/portfolio/basket-simulation")
+def simulate_basket(payload: basket_simulation.BasketSimulation, request: Request):
+    return series_response(basket_simulation.single(payload), request)
+
+
+@router.post("/portfolio/basket-simulation/batch")
+async def simulate_basket_batch(
+    payload: basket_simulation.BasketSimulation, request: Request
+):
+    return StreamingResponse(
+        basket_simulation.stream(payload, request.is_disconnected),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )

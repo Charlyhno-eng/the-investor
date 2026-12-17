@@ -154,18 +154,11 @@ test("chronological validation is explicit, auditable and invalidated when setti
   });
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await expect(
-    page
-      .getByRole("tablist", { name: "Vues du Portfolio" })
-      .getByRole("tab")
-      .last(),
-  ).toHaveText("Rotation momentum");
-  await expect(
-    page.getByRole("tab", { name: "Volatilité minimale", exact: true }),
-  ).toHaveCSS("border-left-width", "1px");
-  await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    page.getByRole("tab", { name: "Risque et versements" }),
+  ).toHaveCount(0);
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   const panel = page.getByRole("region", {
     name: "Validation historique",
     exact: true,
@@ -175,9 +168,10 @@ test("chronological validation is explicit, auditable and invalidated when setti
   const tabs = page.getByRole("tablist", { name: "Vues du Portfolio" });
   await expect(tabs.getByRole("tab")).toHaveText([
     "Positions",
-    "Prédiction",
-    "Corrélations",
-    "Frontières d’efficience",
+    "Analyse",
+    "Validation historique",
+  ]);
+  await expect(page.locator(".strategy-method option")).toHaveText([
     "Volatilité minimale",
     "Retour à la moyenne",
     "Corrélation minimale",
@@ -247,9 +241,10 @@ test("chronological validation is explicit, auditable and invalidated when setti
   await expect(panel.getByText(/Allocation au/)).toContainText(
     "Action test 60 %",
   );
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Retour à la moyenne", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Retour à la moyenne" });
   await expect(
     panel.getByText(/^Actions et cryptomonnaies\. Achat/),
   ).toHaveCount(0);
@@ -291,9 +286,10 @@ test("chronological validation is explicit, auditable and invalidated when setti
   ).toHaveClass("negative");
   await expect(journal.getByText("Vente (+8,9 %)")).toHaveClass("positive");
   await expect(journal).toContainText("-1,6");
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Corrélation minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Corrélation minimale" });
   await panel.getByRole("button", { name: "Lancer la validation" }).click();
   await expect.poll(() => requests.at(-1)?.mode).toBe("correlation");
   await expect(
@@ -309,9 +305,10 @@ test("chronological validation is explicit, auditable and invalidated when setti
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Parité de risque", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Parité de risque" });
   await expect(panel.getByText(/Allocation trimestrielle visant/)).toHaveCount(
     0,
   );
@@ -350,7 +347,10 @@ test("momentum rotation uses composed stocks even without holdings", async ({
   );
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
-  await page.getByRole("tab", { name: "Rotation momentum" }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
+  await page
+    .locator(".strategy-method select")
+    .selectOption({ label: "Rotation momentum" });
   const panel = page.getByRole("region", { name: "Validation historique" });
   await expect(
     panel.getByLabel("Titres entiers uniquement (actions et ETF)"),
@@ -404,9 +404,10 @@ test("metric colors compare both references and correctly handle losses, costs, 
   );
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
   const panel = page.getByRole("region", {
     name: "Validation historique",
     exact: true,
@@ -522,9 +523,10 @@ test("pending imports, errors and short histories can be retried", async ({
   });
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
   const panel = page.getByRole("region", {
     name: "Validation historique",
     exact: true,
@@ -555,9 +557,10 @@ test("the same tab validates an independent strategy universe", async ({
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
   await page.getByRole("button", { name: "Lancer la validation" }).click();
   await expect
     .poll(() => requests[0]?.asset_ids)
@@ -583,9 +586,10 @@ test("reversion exposes only two thresholds with fixed defaults and preserves ea
   });
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Retour à la moyenne", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Retour à la moyenne" });
   const panel = page.getByRole("region", {
     name: "Validation historique",
     exact: true,
@@ -635,9 +639,10 @@ test("reversion exposes only two thresholds with fixed defaults and preserves ea
   await expect(
     panel.getByRole("table", { name: "Résultats hors échantillon" }),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
   await expect(
     panel.getByRole("table", { name: "Résultats hors échantillon" }),
   ).toHaveCount(0);
@@ -651,9 +656,10 @@ test("reversion exposes only two thresholds with fixed defaults and preserves ea
     benchmark_asset_id: null,
   });
   expect(requests[2]).not.toHaveProperty("reversion_entry_z");
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Retour à la moyenne", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Retour à la moyenne" });
   await expect(panel.getByLabel("Seuil d’achat (−σ)")).toHaveValue("1.8");
   await expect(panel.getByLabel("Capital initial (€)")).toHaveValue("10000");
   await expect(
@@ -664,9 +670,10 @@ test("reversion exposes only two thresholds with fixed defaults and preserves ea
   await expect(
     panel.getByRole("button", { name: "Lancer la validation" }),
   ).toBeDisabled();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Corrélation minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Corrélation minimale" });
   await panel.getByRole("button", { name: "Lancer la validation" }).click();
   await expect.poll(() => requests.at(-1)?.mode).toBe("correlation");
 });
@@ -706,16 +713,18 @@ test("catalogue polling preserves validation settings, requests and results", as
   });
   await page.goto("/markets/portfolio");
   await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
   const panel = page.getByRole("region", {
     name: "Validation historique",
     exact: true,
   });
+  await page.getByRole("tab", { name: "Validation historique" }).click();
   await page
-    .getByRole("tab", { name: "Corrélation minimale", exact: true })
-    .click();
+    .locator(".strategy-method select")
+    .selectOption({ label: "Corrélation minimale" });
   await panel.getByLabel("Capital initial (€)").fill("12500");
   await panel.getByLabel("Titres entiers uniquement (actions et ETF)").check();
   await panel.getByRole("button", { name: "Lancer la validation" }).click();
@@ -729,9 +738,9 @@ test("catalogue polling preserves validation settings, requests and results", as
   await page.clock.fastForward(15001);
   await expect.poll(() => catalogueCalls).toBeGreaterThan(before);
   await expect(panel.getByLabel("Capital initial (€)")).toHaveValue("12500");
-  await expect(
-    page.getByRole("tab", { name: "Corrélation minimale", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".strategy-method select")).toHaveValue(
+    "validation-correlation",
+  );
   await expect(
     panel.getByLabel("Titres entiers uniquement (actions et ETF)"),
   ).toBeChecked();
@@ -803,7 +812,9 @@ test("PSP5 agreement fixes its universe and hides discarded controls", async ({
   await expect(
     page.getByRole("combobox", { name: "Tolérance de révision" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Lancer la validation" }).click();
+  await expect(
+    page.getByRole("button", { name: "Lancer la validation" }),
+  ).toHaveCount(0);
   await expect.poll(() => requests[0]?.mode).toBe("psp5_downside");
   const legend = page.getByRole("group", { name: "Légende des courbes" });
   await expect(legend.locator("span")).toHaveText([
@@ -855,7 +866,6 @@ test("PSP5 agreement fixes its universe and hides discarded controls", async ({
   await page
     .getByRole("combobox", { name: "Période de validation" })
     .selectOption("10");
-  await page.getByRole("button", { name: "Lancer la validation" }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1].years).toBe(10);
   expect(requests[1]).not.toHaveProperty("start_date");
@@ -878,4 +888,112 @@ test("PSP5 agreement fixes its universe and hides discarded controls", async ({
   await expect(page.getByLabel("Nombre de parcours")).toHaveValue("1000");
   await page.getByRole("tab", { name: "Validation historique" }).click();
   await expect(legend).toBeVisible();
+});
+
+test("risk diagnostics and a new contribution use the current holdings", async ({
+  page,
+}) => {
+  await setup(page);
+  const amounts: number[] = [];
+  await page.route("**/api/portfolio/quantitative", (route) => {
+    const { amount } = route.request().postDataJSON();
+    amounts.push(amount);
+    const metrics = { volatility: 0.2, sharpe: 1 };
+    return route.fulfill({
+      json: {
+        status: "ready",
+        annual: 252,
+        count: 200,
+        start: "2024-01-02",
+        end: "2024-11-01",
+        before: metrics,
+        after: metrics,
+        cash: amount - 100.5,
+        fees: 0.5,
+        dimensions: 1,
+        components: [1],
+        rows: [
+          {
+            id: "a",
+            name: "Exemple",
+            date: "2024-11-01",
+            weight: 1,
+            risk: 1,
+            classic: 1,
+            robust: 1,
+            low: 1,
+            high: 1,
+            price: 100,
+            buy: 1,
+            target: 1,
+            after: 1,
+            allowed: true,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/markets/portfolio");
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+  await page.getByRole("tab", { name: "Risque et versements" }).click();
+  await expect(page.getByText("Contribution au risque")).toBeVisible();
+  await page.getByLabel("Versement (€)").fill("250");
+  await page.getByRole("button", { name: "Calculer", exact: true }).click();
+  await expect(page.getByText(/solde 149,5/)).toBeVisible();
+  expect(amounts.at(-1)).toBe(250);
+  await page.getByText("Analyse en composantes principales (ACP)").click();
+  await expect(page.getByText(/Axe 1/)).toBeVisible();
+});
+
+test("single strategy audit does not invent a selection correction", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/portfolio/validation", (r) =>
+    r.fulfill({ json: model() }),
+  );
+  await page.route("**/api/portfolio/robustness", (r) =>
+    r.fulfill({
+      json: {
+        psr: 0.78,
+        interval: [-0.1, 1.3],
+        dsr: null,
+        pbo: null,
+        folds: [],
+      },
+    }),
+  );
+  await page.goto("/markets/portfolio");
+  await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+  await page.getByRole("tab", { name: "Validation historique" }).click();
+  await page
+    .locator(".strategy-method select")
+    .selectOption({ label: "Volatilité minimale" });
+  await page.getByRole("button", { name: "Lancer la validation" }).click();
+  await page.getByText("Robustesse et risque de surapprentissage").click();
+  await page.getByRole("button", { name: "Analyser la robustesse" }).click();
+  await expect(page.locator(".quant-grid strong")).toHaveText([
+    "78 %",
+    "-0,1 à 1,3",
+    "—",
+    "—",
+  ]);
+  await page.getByLabel("Autres variantes").setInputFiles(
+    [1, 2].map((n) => ({
+      name: "variante" + n + ".csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        [
+          "date,strategie",
+          ...model().equity.map((p, i) => p.time + "," + (100 + i * n)),
+        ].join("\n"),
+      ),
+    })),
+  );
+  await page.getByLabel("Essais indépendants estimés").fill("2");
+  const sent = page.waitForRequest("**/api/portfolio/robustness");
+  await page.getByRole("button", { name: "Analyser la robustesse" }).click();
+  const payload = (await sent).postDataJSON();
+  expect(payload.effective).toBe(2);
+  expect(payload.equity[1]).toEqual([100.07, 101, 102]);
 });

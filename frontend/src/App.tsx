@@ -1,7 +1,7 @@
 import { saveSetting } from "./lib/profile";
 import { useLibrarySelection } from "./lib/useLibrarySelection";
 import type { Scenario } from "./features/simulation/SimulationPanel";
-import { useStrategies } from "./features/portfolio/useStrategies";
+import { builtIns, useStrategies } from "./features/portfolio/useStrategies";
 import { WatchlistPanel } from "./features/portfolio/WatchlistPanel";
 import {
   lazy,
@@ -333,7 +333,7 @@ export function App() {
             <Icon name="analysis" size={21} />
             <span>Stratégie</span>
             <span className="rail-count">
-              {strategies.strategies.length + 1}
+              {strategies.strategies.length + builtIns.length}
             </span>
           </button>
           <button

@@ -53,7 +53,7 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
   }, [revision]);
   return (
     <section
-      className="portfolio-panel"
+      className="portfolio-panel watch-overview"
       aria-label="Vue d’ensemble de la Watchlist"
     >
       <header className="portfolio-heading">
@@ -62,7 +62,10 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
             <Icon name="star" size={24} />
           </span>
           <div>
-            <span className="eyebrow">VOTRE SÉLECTION</span>
+            <span className="eyebrow">
+              VOTRE SÉLECTION · {assets.length} ACTIF
+              {assets.length > 1 ? "S" : ""}
+            </span>
             <h1>Watchlist</h1>
           </div>
         </div>
@@ -95,7 +98,19 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
                         orderedAssets[index - 1].category !== a.category) && (
                         <tr className="watchlist-class-heading">
                           <th colSpan={4}>
-                            {categories.find((c) => c.id === a.category)?.name}
+                            <span>
+                              {
+                                categories.find((c) => c.id === a.category)
+                                  ?.name
+                              }
+                            </span>{" "}
+                            <b>
+                              {
+                                assets.filter(
+                                  (item) => item.category === a.category,
+                                ).length
+                              }
+                            </b>
                           </th>
                         </tr>
                       )}
@@ -118,7 +133,7 @@ export function WatchlistPanel({ assets }: { assets: Asset[] }) {
                             {a.unit}
                           </small>
                         </th>
-                        <td>{date(a.last_date)}</td>
+                        <td className="watch-date">{date(a.last_date)}</td>
                         <td>
                           <MomentumCell asset={a} momentum={momentum} />
                         </td>

@@ -215,3 +215,156 @@
   margin-bottom: 8px;
   color: var(--muted);
 }
+
+.portfolio-panel .strategy-results {
+  font-variant-numeric: tabular-nums;
+  min-width: 700px;
+}
+.portfolio-panel .positions-table.validation-metrics tbody :is(th, td) {
+  height: auto;
+  padding-block: 11px;
+}
+.portfolio-panel .strategy-results[data-columns="2"] {
+  min-width: 0;
+}
+.strategy-results thead th[data-series="strategy"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px #d5aa73;
+}
+.strategy-results thead th[data-series="benchmark"] {
+  color: #90b5eb;
+  box-shadow: inset 0 -2px #739de8;
+}
+.strategy-results tbody tr:nth-child(even) {
+  background: #ffffff03;
+}
+.strategy-results tbody td:last-child .metric-value {
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .portfolio-panel .strategy-results :is(thead, tbody) :is(th, td) {
+    padding: 10px 5px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    letter-spacing: normal;
+  }
+  .portfolio-panel .strategy-results th:first-child {
+    position: sticky;
+    left: 0;
+    width: 140px;
+    background: var(--panel);
+    z-index: 1;
+  }
+  .portfolio-panel .strategy-results[data-columns="2"] th:first-child {
+    width: 38%;
+  }
+  .strategy-results .metric-value {
+    white-space: normal;
+    gap: 4px;
+  }
+}
+
+.portfolio-validation .validation-controls {
+  gap: 12px;
+  margin-block: 18px;
+  padding: 16px;
+  box-shadow: none;
+}
+.portfolio-validation .validation-controls label {
+  flex-basis: 145px;
+}
+.portfolio-validation
+  .validation-controls
+  :is(select, input:not([type="checkbox"])) {
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-validation .validation-chart-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 1px;
+  margin: 16px 0 0;
+  padding: 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.validation-chart-legend > div {
+  padding: 15px 18px;
+  background: var(--panel);
+  align-content: space-between;
+}
+.validation-chart-legend span {
+  line-height: 1.4;
+  color: #b6bfce;
+}
+.validation-chart-legend i {
+  flex: none;
+  width: 15px;
+  height: 3px;
+  border-radius: 3px;
+}
+.strategy-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.strategy-amount strong {
+  letter-spacing: -0.035em;
+}
+.strategy-amount small {
+  font-size: 12px;
+  font-weight: 550;
+}
+.portfolio-validation .history-chart {
+  margin: 14px 0 0;
+  height: clamp(250px, 36vh, 390px);
+  min-height: 0;
+}
+.portfolio-validation .validation-details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.portfolio-validation .validation-details summary {
+  font-weight: 550;
+  font-size: 14px;
+}
+.portfolio-validation .strategy-results .validation-best-label {
+  display: inline-block;
+  margin: 0 0 0 10px;
+  color: #79d4b8;
+}
+@media (max-width: 760px) {
+  .portfolio-validation .validation-chart-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .validation-chart-legend > div {
+    padding: 12px;
+  }
+  .validation-chart-legend span {
+    font-size: 11px;
+  }
+  .strategy-amount strong {
+    font-size: 17px;
+  }
+  .portfolio-validation .validation-controls {
+    padding: 12px;
+  }
+  .portfolio-validation .validation-controls label {
+    flex-basis: 125px;
+    font-size: 11px;
+  }
+  .portfolio-validation .validation-controls button {
+    flex: 1 1 125px;
+  }
+  .portfolio-validation .strategy-results .validation-best-label {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .portfolio-validation-standalone .portfolio-section-heading .lari-summary {
+    font-size: clamp(10px, 3vw, 12px);
+  }
+}

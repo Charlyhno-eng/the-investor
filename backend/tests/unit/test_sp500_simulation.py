@@ -197,6 +197,14 @@ def test_downside_single_matches_history_on_identical_simulated_prices():
     days = [date.fromisoformat(d) for d in source["days"] + source["synthetic_days"]]
     expected = psp5_downside.compare(days, prices, len(rows) - 1)
     result = single["comparison"]
+    for row in result["metrics"].values():
+        assert 0 < row["market_exposure"] <= 1
+    summary = simulation.BatchSummary(include_context=True)
+    summary.add(result)
+    for key in ("market_exposure", "winning_quarters"):
+        row = summary.snapshot(1, 19)["metrics"][key]
+        assert row["strategy_mean"] == result["metrics"]["strategy"][key]
+        assert row["strategy_wins"] == row["benchmark_wins"] == row["ties"] == 0
     assert result["metrics"]["strategy"]["cagr"] == pytest.approx(expected["cagr"])
     assert result["metrics"]["strategy"]["max_drawdown"] == pytest.approx(
         expected["drawdown"]
@@ -207,12 +215,13 @@ def test_downside_single_matches_history_on_identical_simulated_prices():
 
 
 @pytest.mark.parametrize("whole", [False, True])
-def test_shared_experts_match_independent_paths_in_any_order(whole):
+@pytest.mark.parametrize("strategy", ["downside", "recovery"])
+def test_shared_experts_match_independent_paths_in_any_order(whole, strategy):
     from investor.portfolio import psp5_downside
     from investor.portfolio.sp500_simulation import prepare_history
 
     source = prepare_history(historical_rows(), 1, downside=True)
-    req = Sp500SimulationRequest(strategy="downside", years=1, whole_shares=whole)
+    req = Sp500SimulationRequest(strategy=strategy, years=1, whole_shares=whole)
     batch = psp5_downside.DownsideSimulation(source, req)
     single = psp5_downside.DownsideSimulation(source, req)
     expected = [single.path(seed) for seed in (17, 91)]

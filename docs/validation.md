@@ -1,5 +1,7 @@
 # Validation chronologique des allocations
 
+Voir aussi [Risque, versements et robustesse](risque-et-versements.md) pour les diagnostics après validation.
+
 ## Rotation momentum
 
 Dans **Stratégie → votre stratégie personnelle → Rotation momentum**, l’univers
@@ -293,3 +295,31 @@ Les frais de transaction par défaut de la seule stratégie S&P et de ses simula
 Les références enregistrées dans le navigateur (portefeuille, stratégies, favoris, verrous) sont migrées une seule fois de l’identifiant BNP à l’identifiant Amundi, avec sauvegarde préalable sous les clés suffixées `-before-amundi-sp500`. **Le nombre d’unités saisi est conservé** ; il ne s’agit pas d’une conversion à valeur constante ni d’une transaction de courtage. Si les deux lignes existent, leurs quantités sont additionnées. L’ancien lien d’actif ouvre le nouvel ETF. Un ancien retrait local de PSP5 est levé lors de cette migration uniquement.
 
 Les tableaux historiques plus haut et les anciennes études restent les résultats **BNP ESE avec frais0,5 %**. Ils ne représentent pas la nouvelle combinaison instrument/frais. PSP5 a un historique propre débutant en2014 : aucune donnée antérieure n’est inventée pour les régressions longues.
+
+## Lari géorgien · Six actions européennes
+
+La stratégie intégrée utilise 25 % de laris géorgiens (GEL) et 12,5 % par action pour Air Liquide, Schneider Electric, ASML, Safran, Thales et TotalEnergies. La référence est le S&P 500 dividendes réinvestis (`^SP500TR`), converti en euros via EUR/USD. Les deux courbes partent de 100 le même jour. Les jours de fermeture américaine, la dernière valeur en euros disponible est reprise pendant sept jours au plus. Aucune commission ni rotation ne sont imputées à l’indice. Les trimestres gagnés sont ceux où le panier dépasse strictement cet indice sur trois mois complets depuis le premier signal. Le lari est converti en euros via les cotations GEL/USD et EUR/USD de la bibliothèque, sans intérêts. Il compte dans l’exposition du panier.
+
+À chaque clôture commune, le moteur mesure l’écart du logarithme du cours ajusté à sa régression sur les 36 derniers mois. Chaque action utilise son propre historique. Sous −1,5 σ, sa cible passe à 17,5 % jusqu’à un score strictement supérieur à +1 σ. Si les six actions sont renforcées, les poids sont normalisés à un sixième chacun pour éviter le levier. À partir de +2 σ, sa cible tombe à 6,25 %. Cet état persiste jusqu’à un score inférieur ou égal à zéro. Un score absent laisse l’état inchangé. Au premier signal du test, les six actions partent de la cible normale puis la règle s’applique immédiatement. Le choix de la date de départ peut donc changer l’état observé.
+
+Chaque changement d’état déclenche un rééquilibrage global à la clôture commune suivante. Plusieurs changements simultanés donnent un seul rééquilibrage. Entre deux changements, tout dépassement du plafond de la ligne à la clôture déclenche un allègement limité aux titres concernés à la clôture commune suivante si le dépassement persiste. Les mouvements du marché peuvent donc créer des dépassements transitoires. L’écran distingue la dernière cible exécutée, les poids effectifs et les éventuels changements encore en attente. L’exécution utilise les cours non ajustés, les actions entières arrondies vers le bas et les laris fractionnables. Une cible trop petite peut donc représenter zéro action. Les reliquats et dividendes sont convertis en GEL à la clôture commune, frais de change inclus au même taux que les ordres. La valorisation finale est en euros avant liquidation. Les frais modifiables valent par défaut 0,5 % de chaque achat et vente.
+
+L’API POST `/api/portfolio/lari` accepte les horizons 1, 3, 5 ou 10 ans. Avec une graine, les variations des sept actifs, celles du S&P 500 en euros et les distributions sont tirées conjointement par blocs historiques de 21 séances en moyenne. La simulation et la validation historique n’envoient aucun ordre et ne changent aucune position du portefeuille principal.
+
+## Retrait des deux stratégies multi-actifs
+
+Les entrées Quatre saisons et Parité de risque multi-actifs ainsi que leur route publique ont été retirées. Les études historiques restent archivées. La méthode de parité de risque des stratégies personnelles reste disponible.
+
+## CAC 40 · Top 10 annuel
+
+Fin décembre, le moteur classe les quarante membres par poids estimé dans l’indice sur les 105 dernières séances. Les dix premiers reçoivent chacun 10 % du capital après frais à la première clôture de janvier. Voir [la comparaison des six variantes](cac40-selection.md). La référence est le [CAC 40 hors dividendes](https://finance.yahoo.com/quote/%5EFCHI/history/). Les actions sont aussi mesurées hors dividendes. Frais de 0,5 % par achat et vente par défaut, sans liquidation finale. Les fractions permettent de représenter les dix titres même avec un petit capital. L’option titres entiers laisse les arrondis en euros.
+
+Le fichier local `backend/investor/portfolio/cac40.csv.gz` contient les clôtures Yahoo Finance du 31 décembre 2020 et du 31 décembre 2021 au 16 décembre 2026. Le complément `cac40_2021.csv.gz` fournit les cours de juin à décembre 2021 pour estimer les premiers poids. Les horizons historiques de 1, 3 et 5 ans couvrent des années civiles, dernière année partielle incluse. Les changements de composition sont reconstitués à partir de [l’historique des entrées et sorties](https://fr.wikipedia.org/wiki/CAC_40) et de la [révision de décembre 2025](https://www.euronext.com/en/about/media/euronext-press-releases/euronext-announces-december-2025-quarterly-review-results-1). L’historique peut être révisé par le fournisseur. Les scissions ou distributions exceptionnelles peuvent déformer les variations de prix.
+
+ArcelorMittal est coté à Amsterdam dans cet extrait. Pour les cours manquants d’Unibail-Rodamco-Westfield avant avril 2023, le même titre est pris sur Xetra en euros, avec un éventuel décalage de clôture. Le point de départ de Stellantis est le cours de PSA de 22,37 € divisé par la parité de fusion de 1,742, selon les [comptes de PSA, pages 49 et 123](https://www.stellantis.com/content/dam/stellantis-corporate/investors/financial-reports/Stellantis_Consolidated_Financial_Statements_and_Management_Discussion_and_Analysis_of_Groupe_PSA_for_the_year_ended_December_31_2020.pdf).
+
+Pour régénérer le fichier, utiliser `uv run python scripts/refresh_cac40.py 2026-12-16` avec la dernière séance complète souhaitée. Ajouter la composition de fin décembre dans `MEMBERS` avant d’intégrer une nouvelle année. La route `/api/portfolio/cac40` utilise le fichier hors ligne. Les simulations aléatoires des deux paniers utilisent `/api/portfolio/basket-simulation` et sa variante `/batch`. Les séquences communes aux titres et à la référence durent 21 séances en moyenne. Pour le CAC, l’univers simulé reste celui de décembre 2025. Le premier portefeuille utilise le dernier classement annuel connu, puis le classement annuel évolue avec les cours à quantités indicielles constantes.
+
+## S&P 500 · Top 20 annuel
+
+La route `/api/portfolio/sp500-rotation` applique le [classement des performances annuelles](sp500-selection.md) avec quatre titres maximum par secteur et 5 % de cible par titre. Les cours et la référence sont hors dividendes, convertis en euros. Cette stratégie en actions américaines est hors PEA. Les validations de la stratégie PSP5 se lancent automatiquement à l’ouverture et après modification des paramètres.

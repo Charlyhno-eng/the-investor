@@ -49,6 +49,11 @@ export function MomentumCell({
   return (
     <span
       className={`momentum-cell ${score === null ? "muted" : score >= 50 ? "positive" : "negative"}`}
+      style={
+        score === null
+          ? undefined
+          : ({ "--momentum": score + "%" } as React.CSSProperties)
+      }
       title={
         score === null
           ? reason

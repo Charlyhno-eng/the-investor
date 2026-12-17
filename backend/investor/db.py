@@ -53,6 +53,11 @@ def connect():
         ("benchmark_years", "INTEGER"),
         ("country", "TEXT"),
         ("sector", "TEXT"),
+        ("industry", "TEXT"),
+        ("business_summary", "TEXT"),
+        ("summary_fr", "TEXT"),
+        ("industry_fr", "TEXT"),
+        ("summary_date", "TEXT"),
     ]:
         if column not in columns:
             db.execute(f"ALTER TABLE assets ADD COLUMN {column} {kind}")

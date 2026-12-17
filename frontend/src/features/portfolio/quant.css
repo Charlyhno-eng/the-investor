@@ -1,0 +1,80 @@
+.quant {
+  min-width: 0;
+  margin-block: 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.quant h3 {
+  margin: 1.6rem 0 0.4rem;
+  font-size: 1.12rem;
+}
+.quant p {
+  margin-block: 0.75rem;
+  opacity: 0.84;
+}
+.quant form,
+.quant-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-block: 1rem;
+  align-items: end;
+}
+.quant label {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+.quant input,
+.quant select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #8794ab80;
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.quant option {
+  color: CanvasText;
+  background: Canvas;
+}
+.quant-grid {
+  align-items: stretch;
+}
+.quant-grid > div {
+  flex: 1 1 13rem;
+  background: #6299bc10;
+  border: 1px solid #8794ab40;
+  border-radius: 0.8rem;
+  padding: 1rem;
+}
+.quant strong {
+  display: block;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  margin-block: 0.3rem;
+}
+.quant-bar {
+  position: relative;
+  min-width: 9rem;
+  text-align: right;
+  padding: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.quant-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #499dc9;
+  opacity: 0.25;
+  border-radius: 0.25rem;
+}
+.quant summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.quant table {
+  width: 100%;
+  white-space: nowrap;
+}

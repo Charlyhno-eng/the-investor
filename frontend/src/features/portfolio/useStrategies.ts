@@ -11,6 +11,8 @@ type Strategy = {
 const retiredStrategyIds = new Set([
   "builtin-sp500-regression",
   "builtin-cola-pair",
+  "builtin-seasons-trend",
+  "builtin-seasons-parity",
 ]);
 export const downsideStrategy: Strategy = {
   id: "builtin-psp5-downside",
@@ -18,6 +20,21 @@ export const downsideStrategy: Strategy = {
   quantities: {},
   lockedAssetIds: [],
 };
+export const builtIns: Strategy[] = [
+  downsideStrategy,
+  {
+    ...downsideStrategy,
+    id: "builtin-lari",
+    name: "Lari géorgien · Six actions européennes",
+  },
+  {
+    ...downsideStrategy,
+    id: "builtin-sp500-rotation",
+    name: "S&P 500 · Top 20 annuel",
+  },
+  { ...downsideStrategy, id: "builtin-cac40", name: "CAC 40 · Top 10 annuel" },
+];
+const isBuiltIn = (id: string) => builtIns.some((s) => s.id === id);
 const storageKey = "investor-strategies";
 function readStrategies(): Strategy[] {
   try {
@@ -28,7 +45,7 @@ function readStrategies(): Strategy[] {
         !item ||
         typeof item.id !== "string" ||
         retiredStrategyIds.has(item.id) ||
-        item.id === downsideStrategy.id ||
+        isBuiltIn(item.id) ||
         typeof item.name !== "string" ||
         !item.quantities ||
         typeof item.quantities !== "object" ||
@@ -67,11 +84,10 @@ export function useStrategies() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const selected =
-    selectedId === downsideStrategy.id
-      ? downsideStrategy
-      : (strategies.find((s) => s.id === selectedId) ??
-        strategies[0] ??
-        downsideStrategy);
+    builtIns.find((s) => s.id === selectedId) ??
+    strategies.find((s) => s.id === selectedId) ??
+    strategies[0] ??
+    downsideStrategy;
   function save(next: Strategy[]) {
     setStrategies(next);
     try {
@@ -84,7 +100,7 @@ export function useStrategies() {
     }
   }
   function update(strategy: Strategy) {
-    if (strategy.id === downsideStrategy.id) return;
+    if (isBuiltIn(strategy.id)) return;
     save(strategies.map((s) => (s.id === strategy.id ? strategy : s)));
   }
   function create(name: string) {
@@ -106,8 +122,7 @@ export function useStrategies() {
     create,
     update,
     remove: (id: string) => {
-      if (id !== downsideStrategy.id)
-        save(strategies.filter((s) => s.id !== id));
+      if (!isBuiltIn(id)) save(strategies.filter((s) => s.id !== id));
     },
   };
 }

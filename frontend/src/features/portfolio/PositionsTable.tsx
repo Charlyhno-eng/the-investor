@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useEffect,
   useMemo,
@@ -12,7 +13,7 @@ import { NumberInput } from "../../components/NumberInput";
 import { Tooltip } from "../../components/Tooltip";
 import { stockCountry } from "../../lib/countries";
 import { money } from "../../lib/currency";
-import { changeTone, date, percent } from "../../lib/format";
+import { categories, changeTone, date, percent } from "../../lib/format";
 import type { Asset } from "../../lib/types";
 import { RegressionDeviation, type Deviation } from "./RegressionDeviation";
 import type { Quantities } from "./quantities";
@@ -20,7 +21,7 @@ import type { PortfolioResult } from "./types";
 import { useMomentumScores } from "../momentum/useMomentumScores";
 import { MomentumCell, MomentumHeading } from "../momentum/MomentumCell";
 
-function AverageCost({
+export function AverageCost({
   asset,
   quantity,
   average,
@@ -158,7 +159,9 @@ export const PositionsTable = memo(function PositionsTable({
   );
   const locks = useMemo(() => new Set(lockedAssetIds), [lockedAssetIds]);
   return (
-    <div className="table-scroll">
+    <div
+      className={simulation ? "table-scroll" : "table-scroll holdings-overview"}
+    >
       <table className="positions-table">
         <thead>
           <tr>
@@ -196,92 +199,118 @@ export const PositionsTable = memo(function PositionsTable({
                 : null;
             const deviation = deviationsById.get(asset.id);
             return (
-              <tr
-                key={asset.id}
-                className={
-                  index > 0 && assets[index - 1].category !== asset.category
-                    ? "position-category-start"
-                    : undefined
-                }
-              >
-                <th>
-                  <Link
-                    to={
-                      simulation
-                        ? `/assets/${asset.id}`
-                        : `/assets/${asset.id}?library=portfolio`
-                    }
-                  >
-                    {asset.name}
-                  </Link>
-                  <small>
-                    {asset.category === "stock"
-                      ? `${stockCountry(asset)} · `
-                      : ""}
-                    {asset.unit}
-                    {asset.category === "commodity"
-                      ? " · quantité dans l’unité cotée"
-                      : ""}
-                  </small>
-                </th>
-                <td>
-                  <label>
-                    <span className="sr-only">Quantité {asset.name}</span>
-                    <NumberInput
-                      disabled={locks.has(asset.id)}
-                      min={0}
-                      max={1e15}
-                      step="any"
-                      value={quantities[asset.id] ?? 0}
-                      onChange={(value) => onQuantity(asset.id, value)}
-                    />
-                  </label>
-                  {onToggleLock && (
-                    <button
-                      type="button"
-                      className="quantity-lock"
-                      aria-label={`${locks.has(asset.id) ? "Déverrouiller" : "Verrouiller"} ${asset.name}`}
-                      aria-pressed={locks.has(asset.id)}
-                      title="Conserver cette quantité dans toutes les optimisations"
-                      onClick={() => onToggleLock(asset.id)}
-                    >
-                      <Icon
-                        name={locks.has(asset.id) ? "lock" : "unlock"}
-                        size={18}
-                      />
-                    </button>
+              <Fragment key={asset.id}>
+                {!simulation &&
+                  (index === 0 ||
+                    assets[index - 1].category !== asset.category) && (
+                    <tr className="watchlist-class-heading">
+                      <th colSpan={onAverageCost ? 8 : 6}>
+                        <span>
+                          {
+                            categories.find((c) => c.id === asset.category)
+                              ?.name
+                          }{" "}
+                          <b>
+                            {
+                              assets.filter(
+                                (item) => item.category === asset.category,
+                              ).length
+                            }
+                          </b>
+                        </span>
+                      </th>
+                    </tr>
                   )}
-                </td>
-                {onAverageCost && (
-                  <td>
-                    <AverageCost
-                      asset={asset}
-                      quantity={quantity}
-                      average={
-                        cost == null || !quantity ? undefined : cost / quantity
+                <tr
+                  className={
+                    index > 0 && assets[index - 1].category !== asset.category
+                      ? "position-category-start"
+                      : undefined
+                  }
+                >
+                  <th>
+                    <Link
+                      to={
+                        simulation
+                          ? `/assets/${asset.id}`
+                          : `/assets/${asset.id}?library=portfolio`
                       }
-                      save={onAverageCost}
-                    />
-                  </td>
-                )}
-                <td>{position ? money(position.value) : "—"}</td>
-                {onAverageCost && (
-                  <td
-                    className={changeTone(
-                      performance === null ? null : performance * 100,
+                    >
+                      {asset.name}
+                    </Link>
+                    <small>
+                      {asset.category === "stock"
+                        ? `${stockCountry(asset)} · `
+                        : ""}
+                      {asset.unit}
+                      {asset.category === "commodity"
+                        ? " · quantité dans l’unité cotée"
+                        : ""}
+                    </small>
+                  </th>
+                  <td>
+                    <label>
+                      <span className="sr-only">Quantité {asset.name}</span>
+                      <NumberInput
+                        disabled={locks.has(asset.id)}
+                        min={0}
+                        max={1e15}
+                        step="any"
+                        value={quantities[asset.id] ?? 0}
+                        onChange={(value) => onQuantity(asset.id, value)}
+                      />
+                    </label>
+                    {onToggleLock && (
+                      <button
+                        type="button"
+                        className="quantity-lock"
+                        aria-label={`${locks.has(asset.id) ? "Déverrouiller" : "Verrouiller"} ${asset.name}`}
+                        aria-pressed={locks.has(asset.id)}
+                        title="Conserver cette quantité dans toutes les optimisations"
+                        onClick={() => onToggleLock(asset.id)}
+                      >
+                        <Icon
+                          name={locks.has(asset.id) ? "lock" : "unlock"}
+                          size={18}
+                        />
+                      </button>
                     )}
-                  >
-                    {percent(performance, true)}
                   </td>
-                )}
-                <td>{position ? date(position.date) : "—"}</td>
-                <td>
-                  <MomentumCell asset={asset} momentum={momentum} />
-                </td>
-                <td>
-                  <RegressionDeviation deviation={deviation} />
-                </td>
-              </tr>
+                  {onAverageCost && (
+                    <td>
+                      <AverageCost
+                        asset={asset}
+                        quantity={quantity}
+                        average={
+                          cost == null || !quantity
+                            ? undefined
+                            : cost / quantity
+                        }
+                        save={onAverageCost}
+                      />
+                    </td>
+                  )}
+                  <td>{position ? money(position.value) : "—"}</td>
+                  {onAverageCost && (
+                    <td
+                      className={changeTone(
+                        performance === null ? null : performance * 100,
+                      )}
+                    >
+                      {percent(performance, true)}
+                    </td>
+                  )}
+                  <td className="watch-date">
+                    {position ? date(position.date) : "—"}
+                  </td>
+                  <td>
+                    <MomentumCell asset={asset} momentum={momentum} />
+                  </td>
+                  <td>
+                    <RegressionDeviation deviation={deviation} />
+                  </td>
+                </tr>
+              </Fragment>
             );
           })}
         </tbody>

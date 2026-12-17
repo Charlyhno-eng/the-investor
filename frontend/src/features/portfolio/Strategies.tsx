@@ -1,10 +1,15 @@
 import { useLibrarySelection } from "../../lib/useLibrarySelection";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { Asset } from "../../lib/types";
 import { PortfolioPanel } from "./PortfolioPanel";
 import { Sp500Workspace } from "./Sp500Workspace";
-import { downsideStrategy, type StrategyStore as Store } from "./useStrategies";
+import { LariWorkspace } from "./LariWorkspace";
+import {
+  builtIns,
+  downsideStrategy,
+  type StrategyStore as Store,
+} from "./useStrategies";
 
 export function StrategyLibrary({ store }: { store: Store }) {
   const list = useLibrarySelection<HTMLDivElement>(store.selected.id);
@@ -23,47 +28,80 @@ export function StrategyLibrary({ store }: { store: Store }) {
           }
         }}
       >
-        <label htmlFor="strategy-name">Nouvelle stratégie</label>
         <input
           id="strategy-name"
+          aria-label="Nouvelle stratégie"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Nom de la stratégie"
+          placeholder="Nouvelle stratégie"
           maxLength={80}
           required
         />
-        <button className="secondary-button" type="submit">
-          Créer une stratégie
+        <button
+          className="primary-button"
+          type="submit"
+          aria-label="Créer une stratégie"
+          title="Créer une stratégie"
+        >
+          <Icon name="plus" size={18} />
         </button>
       </form>
       <div ref={list} className="strategy-list">
-        {[...store.strategies, downsideStrategy].map((strategy) => {
-          const builtIn = strategy.id === downsideStrategy.id;
+        {[...store.strategies, ...builtIns].map((strategy, index) => {
+          const builtIn = builtIns.includes(strategy);
           return (
-            <button
-              key={strategy.id}
-              className={[
-                store.selected.id === strategy.id ? "selected" : "",
-                builtIn ? "strategy-built-in" : "",
-              ].join(" ")}
-              aria-pressed={store.selected.id === strategy.id}
-              onClick={() => store.select(strategy.id)}
-            >
-              <span className="strategy-list-title">
-                <Icon name="layers" size={17} />
-                {strategy.name}
-              </span>
-              {builtIn ? (
-                <small>S&P 500 PEA · PSP5</small>
-              ) : (
-                <small>
-                  {Object.keys(strategy.quantities).length}{" "}
-                  {Object.keys(strategy.quantities).length === 1
-                    ? "actif"
-                    : "actifs"}
-                </small>
+            <Fragment key={strategy.id}>
+              {(index === 0 || index === store.strategies.length) && (
+                <div className="strategy-group">
+                  {builtIn ? "Intégrées" : "Personnelles"}
+                  <span>
+                    {builtIn ? builtIns.length : store.strategies.length}
+                  </span>
+                </div>
               )}
-            </button>
+              <button
+                className={[
+                  store.selected.id === strategy.id ? "selected" : "",
+                  builtIn ? "strategy-built-in" : "",
+                ].join(" ")}
+                aria-pressed={store.selected.id === strategy.id}
+                onClick={() => store.select(strategy.id)}
+              >
+                <span className="strategy-list-title">
+                  <Icon
+                    name={
+                      !builtIn
+                        ? "layers"
+                        : strategy.id === downsideStrategy.id
+                          ? "shield"
+                          : strategy.id === "builtin-cac40" ||
+                              strategy.id === "builtin-sp500-rotation"
+                            ? "analysis"
+                            : "balance"
+                    }
+                    size={17}
+                  />
+                  {strategy.name}
+                </span>
+                {builtIn ? (
+                  <small>
+                    {strategy.id === downsideStrategy.id
+                      ? "S&P 500 PEA · PSP5"
+                      : strategy.id === "builtin-cac40" ||
+                          strategy.id === "builtin-sp500-rotation"
+                        ? "Rotation annuelle"
+                        : "Lari · Actions par paliers"}
+                  </small>
+                ) : (
+                  <small>
+                    {Object.keys(strategy.quantities).length}{" "}
+                    {Object.keys(strategy.quantities).length === 1
+                      ? "actif"
+                      : "actifs"}
+                  </small>
+                )}
+              </button>
+            </Fragment>
           );
         })}
       </div>
@@ -93,7 +131,7 @@ export function StrategyWorkspace({
   const [assetId, setAssetId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const strategy = store.selected;
-  const builtIn = strategy.id === downsideStrategy.id;
+  const builtIn = builtIns.includes(strategy);
   const categoryOrder = (asset: Asset) =>
     asset.category === "stock" ? 0 : asset.category === "crypto" ? 1 : 2;
   const available = assets
@@ -114,7 +152,19 @@ export function StrategyWorkspace({
           {store.error}
         </p>
       )}
-      {builtIn ? (
+      {strategy.id === "builtin-lari" ||
+      strategy.id === "builtin-cac40" ||
+      strategy.id === "builtin-sp500-rotation" ? (
+        <LariWorkspace
+          key={strategy.id}
+          us={strategy.id === "builtin-sp500-rotation"}
+          annual={
+            strategy.id === "builtin-cac40" ||
+            strategy.id === "builtin-sp500-rotation"
+          }
+          title={strategy.name}
+        />
+      ) : builtIn ? (
         <Sp500Workspace key={strategy.id} assets={assets} />
       ) : (
         <>

@@ -5,7 +5,11 @@ utilise désormais Amundi PEA S&P500 UCITS ETF Acc (PSP5.PA, FR0011871128),
 avec 0,12 % de frais par transaction pour la stratégie S&P. Les résultats
 ESE à 0,5 % ci-dessous sont des archives de recherche.
 
-Dernière mise à jour le **4 décembre 2026**.
+Dernière mise à jour le **17 décembre 2026**.
+
+## S&P 500 · Sélection annuelle diversifiée
+
+[Six variantes sur cinq millésimes](sp500-selection.md). Sur demande, intégration du Top 20 par performance annuelle, plafonné à quatre entreprises par secteur. Il gagne 102,50 % contre 54,01 % pour l’indice hors dividendes en euros. Baisse maximale de 35,22 %, Top 10 meilleur depuis 2024 et en 2026. Sélection sur historique, sans validation prospective. Cette stratégie en actions américaines est distincte du filtre PEA PSP5.
 
 Ce document rassemble les recherches disponibles dans le projet, leurs résultats favorables et défavorables, les décisions prises et les liens vers les rapports reproductibles. Il sert de point d’entrée ; les rapports détaillés conservent les paramètres, périodes, critères et contre-exemples de chaque campagne. Les chiffres ne sont pas recalculés à l’occasion de cette synthèse.
 
@@ -502,3 +506,23 @@ légende textuelle des couleurs et ligne Capital final), sans changer les valeur
 ni le modèle. Vérifications :40tests unitaires frontend et30parcours navigateur
 ordinateur/mobile, compilation/lint/format/knip et Ruff réussis ; témoins financiers
 comparés à la production, causalité des signaux et calcul vectorisé vérifiés.
+
+## 17 décembre 2026 · [Repli et reprise](pea-recovery.md)
+
+Trois règles PSP5 testées. Ajout expérimental distinct de Repli et reprise, sans remplacer les cinq modèles. Échec sur les deux critères en 2022–2024, 39 doubles victoires sur 200 simulations.
+
+## 17 décembre 2026 · [Actions et cinq modèles](pea-mix.md)
+
+Retrait de Repli et reprise de la liste. Sur 32 configurations initiales et 48 exploratoires, quatre passent les deux périodes de contrôle aux deux niveaux de frais. Toutes les quatre aggravent la baisse maximale depuis 2016. Aucune adoption.
+
+## 17 décembre 2026 · [Quatre saisons, Nasdaq et rotations PEA](pea-seasons.md)
+
+537 configurations en trois campagnes, 16 finalistes, 900 simulations et stress historiques sur substituts américains. Aucun finaliste ne passe les quatre contrôles contre les cinq modèles. Nasdaq plus performant mais plus risqué, quatre saisons protecteur en 2008 mais pénalisé en 2022. Aucune adoption. [Comparateur](pea-seasons.html).
+
+## 17 décembre 2026 · Ajout des deux portefeuilles multi-actifs
+
+À la demande explicite de l’utilisateur, Quatre saisons · Filtre de tendance et Parité de risque · Multi-actifs rejoignent la liste native. Les deux utilisent les règles hors PEA de la [comparaison de crises](pea-seasons.md), en euros au change BCE. La sélection PEA et les cinq modèles restent inchangés. Concordance contrôlée sur cinq périodes par méthode avec stress.json. [Fonctionnement](validation.md#portefeuilles-multi-actifs-hors-pea).
+
+## 17 décembre 2026 · CAC 40
+
+[Six variantes annuelles](cac40-selection.md). Choix demandé du meilleur panier, Top 10 par poids estimé adopté pour le rendement net depuis 2022. Ancien Top 15 performance supérieur depuis 2024. Archives officielles de poids incomplètes, sélection exploratoire.

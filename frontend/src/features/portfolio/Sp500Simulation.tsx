@@ -1,3 +1,4 @@
+import { StrategyLegend } from "./StrategyLegend";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
 import { post, postStream } from "../../lib/api";
@@ -6,7 +7,7 @@ import { ValidationMetrics, type Ready } from "./ValidationPanel";
 import { Sp500BatchTable, type BatchResult } from "./Sp500BatchTable";
 import { downsideStrategy } from "./useStrategies";
 
-const curves = [
+const defaultCurves = [
   { key: "benchmark", title: "S&P 500 · Buy & Hold", color: "#739de8" },
   {
     key: "strategy",
@@ -31,14 +32,33 @@ type Result =
     }
   | { status: "insufficient"; message: string };
 
-export function Sp500Simulation() {
+export function Sp500Simulation({
+  basket,
+  title,
+}: { basket?: "lari" | "cac40" | "sp500-rotation"; title?: string } = {}) {
+  const endpoint = basket
+    ? "/portfolio/basket-simulation"
+    : "/portfolio/sp500-simulation";
+  const curves = useMemo(
+    () =>
+      basket
+        ? [
+            {
+              ...defaultCurves[0],
+              title: basket === "cac40" ? "CAC 40" : "S&P 500 · EUR",
+            },
+            { ...defaultCurves[1], title: title! },
+          ]
+        : defaultCurves,
+    [basket, title],
+  );
   const [years, setYears] = useState("5");
   const [capital, setCapital] = useState("10000");
-  const [fee, setFee] = useState("0.12");
+  const [fee, setFee] = useState(basket ? "0.5" : "0.12");
   const [mode, setMode] = useState("batch");
-  const [count, setCount] = useState("1000");
+  const [count, setCount] = useState(basket ? "25" : "1000");
   const [batch, setBatch] = useState<BatchResult | null>(null);
-  const [wholeShares, setWholeShares] = useState(true);
+  const [wholeShares, setWholeShares] = useState(!basket || basket === "lari");
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -59,7 +79,7 @@ export function Sp500Simulation() {
             })),
           }))
         : [],
-    [ready],
+    [ready, curves],
   );
   async function generate() {
     controller.current?.abort();
@@ -72,7 +92,7 @@ export function Sp500Simulation() {
     const inputs = {
       years: Number(years),
       initial_capital: Number(capital),
-      strategy: "downside",
+      strategy: basket ?? "downside",
       fee_rate: Number(fee) / 100,
       whole_shares: wholeShares,
     };
@@ -80,7 +100,7 @@ export function Sp500Simulation() {
       if (mode === "batch") {
         let finished = false;
         await postStream<BatchResult | { status: "error"; message: string }>(
-          "/portfolio/sp500-simulation/batch",
+          endpoint + "/batch",
           { ...inputs, count: Number(count), progress_per_chunk: true },
           request.signal,
           (value) => {
@@ -94,11 +114,7 @@ export function Sp500Simulation() {
           throw new Error("Calcul interrompu : résultats partiels affichés.");
         return;
       }
-      const next = await post<Result>(
-        "/portfolio/sp500-simulation",
-        inputs,
-        request.signal,
-      );
+      const next = await post<Result>(endpoint, inputs, request.signal);
       if (!request.signal.aborted) setResult(next);
     } catch (e) {
       if (!request.signal.aborted)
@@ -117,15 +133,19 @@ export function Sp500Simulation() {
   return (
     <section
       className="portfolio-content portfolio-validation portfolio-validation-standalone"
-      aria-label="Simulation aléatoire S&P 500"
+      aria-label={`Simulation aléatoire ${basket ? title : "S&P 500"}`}
     >
       <div className="portfolio-section-heading">
         <div>
           <h1>{curves[1].title}</h1>
           <p>
-            Des parcours fictifs tirés de séquences historiques du S&P 500 PEA
-            en euros, avec une légère variation aléatoire. La stratégie actuelle
-            et le Buy &amp; Hold suivent exactement le même marché.
+            {basket === "sp500-rotation"
+              ? "Univers simulé fixe · Top 20 annuel · 4 titres maximum par secteur · Hors dividendes"
+              : basket === "cac40"
+                ? "Composition de fin 2025 figée · Cours hors dividendes · Blocs de 21 séances en moyenne"
+                : basket === "lari"
+                  ? "Panier et S&P 500 en euros · Blocs de 21 séances en moyenne"
+                  : "PSP5 en euros · Même marché simulé pour les deux portefeuilles"}
           </p>
         </div>
       </div>
@@ -247,7 +267,8 @@ export function Sp500Simulation() {
         <Sp500BatchTable
           result={batch}
           running={loading}
-          strategyName="Filtre de baisses + cinq modèles"
+          strategyName={basket ? title! : "Filtre de baisses + cinq modèles"}
+          reference={basket ? curves[0].title : undefined}
         />
       )}
       {loading && !batch && (
@@ -265,23 +286,18 @@ export function Sp500Simulation() {
       )}
       {ready && (
         <>
-          <div
-            className="performance-series-summary validation-chart-legend"
-            role="group"
-            aria-label="Légende de la simulation"
-          >
-            {curves.map((curve) => (
-              <div key={curve.key}>
-                <span>
-                  <i style={{ background: curve.color }} aria-hidden="true" />
-                  {curve.title}
-                </span>
-              </div>
-            ))}
-          </div>
+          <StrategyLegend
+            lines={lines}
+            capital={Number(capital)}
+            label="Légende de la simulation"
+          />
           <HistoryChart
             lines={lines}
-            accessibleLabel={`Simulation aléatoire : ${curves[0].title} et ${curves[1].title}, deux courbes nettes de frais en base 100`}
+            accessibleLabel={
+              basket === "lari"
+                ? "Panier en laris et S&P 500, base 100"
+                : `Simulation aléatoire : ${curves[0].title} et ${curves[1].title}, deux courbes nettes de frais en base 100`
+            }
           />
           <ValidationMetrics
             ready={ready.comparison}

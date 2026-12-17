@@ -21,6 +21,7 @@ from investor.imports.catalog import (
     GEORGIAN_LARI_ID,
     GEORGIAN_LARI_SOURCE,
 )
+from investor.imports.translation import translate_summary
 
 log = logging.getLogger(__name__)
 
@@ -224,22 +225,42 @@ def import_symbol(symbol: str, category: str) -> str:
 
 
 def update_country(ticker, asset_id: str):
-    """Company domicile from its profile; never infer it from the listing venue."""
+    """Keep the last available company information across incomplete refreshes."""
     try:
         info = ticker.get_info()
-        country = info.get("country")
+
+        def field(key):
+            value = info.get(key)
+            return value.strip() if isinstance(value, str) and value.strip() else None
+
+        summary = field("longBusinessSummary")
+        translated = translate_summary(summary)
+        industry = field("industry")
+        industry_fr = translate_summary(industry)
         with db.connect() as connection:
             connection.execute(
-                "UPDATE assets SET sector=? WHERE id=?", (info.get("sector"), asset_id)
+                """UPDATE assets SET country=COALESCE(?, country),
+                   sector=COALESCE(?, sector), industry=COALESCE(?, industry),
+                   industry_fr=CASE WHEN ? IS NULL THEN industry_fr ELSE ? END,
+                   summary_fr=CASE WHEN ? IS NULL THEN summary_fr ELSE ? END,
+                   business_summary=COALESCE(?, business_summary),
+                   summary_date=COALESCE(?, summary_date)
+                   WHERE id=?""",
+                (
+                    field("country"),
+                    field("sector"),
+                    industry,
+                    industry,
+                    industry_fr,
+                    summary,
+                    translated,
+                    summary,
+                    date.today().isoformat() if summary else None,
+                    asset_id,
+                ),
             )
-        if isinstance(country, str) and country.strip():
-            with db.connect() as connection:
-                connection.execute(
-                    "UPDATE assets SET country=? WHERE id=?",
-                    (country.strip(), asset_id),
-                )
     except Exception:
-        log.exception("Pays indisponible pour %s ; métadonnées conservées", asset_id)
+        log.exception("Profil indisponible pour %s ; métadonnées conservées", asset_id)
 
 
 def process_one() -> bool:

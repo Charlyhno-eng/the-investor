@@ -161,7 +161,9 @@ def targets(days, prices, *, prefix=None):
     )
 
 
-def books(days, prices, start, capital, fee, whole, *, target=None, prefix=None):
+def books(
+    days, prices, start, capital, fee, whole, *, target=None, prefix=None, invested=None
+):
     """Two fresh accounts, next-close execution and no terminal liquidation."""
     prices = np.asarray(prices, dtype=float)
     if target is None:
@@ -180,6 +182,9 @@ def books(days, prices, start, capital, fee, whole, *, target=None, prefix=None)
     trade = passive * first
     costs[0] = trade * fee
     curves[1:, 0] = (capital - (trade + costs[0])) + passive * prices[start + 1 :]
+
+    if invested is not None:
+        invested[1:, 0] = passive * prices[start + 1 :]
 
     cash, units, entered = float(capital), 0.0, False
     previous = float(capital)
@@ -205,4 +210,13 @@ def books(days, prices, start, capital, fee, whole, *, target=None, prefix=None)
             old = units * prices[i]
         previous = cash + old
         curves[i - start, 1] = previous
+        if invested is not None:
+            invested[i - start, 1] = old
     return curves, costs, turnover
+
+
+def recovery_targets(prices):
+    """Reduce exposure only during a correction below the short moving average."""
+    p = np.asarray(prices, dtype=float)
+    peak = np.r_[p[:31], np.lib.stride_tricks.sliding_window_view(p, 32).max(axis=1)]
+    return np.where((p < 0.94 * peak) & (p < rolling_mean(p, 8)), 0.35, 1.0)

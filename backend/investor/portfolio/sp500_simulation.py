@@ -17,7 +17,7 @@ NOISE_SCALE = 0.05
 
 
 class Sp500SimulationRequest(BaseModel):
-    strategy: Literal["regression", "downside"] = "regression"
+    strategy: Literal["regression", "downside", "recovery"] = "regression"
     years: Literal[1, 3, 5, 10] = 5
     initial_capital: float = Field(default=10000, ge=1, le=1e12, allow_inf_nan=False)
     fee_rate: float = Field(default=0.0012, ge=0, le=0.1, allow_inf_nan=False)
@@ -111,7 +111,7 @@ def prepare_history(rows, years, downside=False):
 
 def simulate_history(rows, request):
     """Pure comparison using the unchanged production validation engine."""
-    prepared = prepare_history(rows, request.years, request.strategy == "downside")
+    prepared = prepare_history(rows, request.years, request.strategy != "regression")
     if prepared["status"] != "ready":
         return prepared
     days = prepared["days"]
@@ -119,7 +119,7 @@ def simulate_history(rows, request):
     start = prepared["start"]
     synthetic_days = prepared["synthetic_days"]
     seed = request.seed if request.seed is not None else secrets.randbits(32)
-    if request.strategy == "downside":
+    if request.strategy != "regression":
         return psp5_downside.DownsideSimulation(prepared, request).path(
             seed, equity=True
         )
@@ -226,7 +226,10 @@ BATCH_METRICS = {
 
 
 class BatchSummary:
-    def __init__(self):
+    def __init__(self, *, include_context=False):
+        keys = list(BATCH_METRICS)
+        if include_context:
+            keys.extend(("market_exposure", "winning_quarters"))
         self.completed = 0
         self.metrics = {
             key: dict(
@@ -237,12 +240,13 @@ class BatchSummary:
                 benchmark_sum=0.0,
                 strategy_sum=0.0,
             )
-            for key in BATCH_METRICS
+            for key in keys
         }
 
     def add(self, comparison):
         self.completed += 1
-        for key, lower in BATCH_METRICS.items():
+        for key in self.metrics:
+            lower = BATCH_METRICS.get(key)
             a = comparison["metrics"]["benchmark"].get(key)
             b = comparison["metrics"]["strategy"].get(key)
             if a is None or b is None or not np.isfinite(a) or not np.isfinite(b):
@@ -251,6 +255,8 @@ class BatchSummary:
             row["valid"] += 1
             row["benchmark_sum"] += a
             row["strategy_sum"] += b
+            if lower is None:
+                continue
             if np.isclose(a, b, rtol=1e-9, atol=1e-10):
                 row["ties"] += 1
             elif (a < b) if lower else (a > b):
@@ -276,7 +282,7 @@ class BatchSummary:
                     "strategy_mean": row["strategy_sum"] / row["valid"]
                     if row["valid"]
                     else None,
-                    "lower_is_better": BATCH_METRICS[key],
+                    "lower_is_better": BATCH_METRICS.get(key),
                 }
                 for key, row in self.metrics.items()
             },
@@ -296,12 +302,12 @@ async def stream_sp500_batch(request, disconnected):
 
     rows = await asyncio.to_thread(load_simulation_history)
     seed = request.seed if request.seed is not None else secrets.randbits(32)
-    summary = BatchSummary()
+    summary = BatchSummary(include_context=request.strategy != "regression")
     joint_wins = 0
 
     def snapshot():
         result = summary.snapshot(request.count, seed)
-        if request.strategy == "downside":
+        if request.strategy != "regression":
             result["joint_wins"] = joint_wins
         return json.dumps(result, allow_nan=False) + "\n"
 
@@ -309,7 +315,7 @@ async def stream_sp500_batch(request, disconnected):
     if await disconnected():
         return
     source = await asyncio.to_thread(
-        prepare_history, rows, request.years, request.strategy == "downside"
+        prepare_history, rows, request.years, request.strategy != "regression"
     )
     if source["status"] != "ready":
         yield (
@@ -319,7 +325,7 @@ async def stream_sp500_batch(request, disconnected):
         return
     engine = (
         psp5_downside.DownsideSimulation
-        if request.strategy == "downside"
+        if request.strategy != "regression"
         else PreparedBatch
     )
     prepared = await asyncio.to_thread(engine, source, request)
@@ -354,7 +360,7 @@ async def stream_sp500_batch(request, disconnected):
                 return
             comparison = result["comparison"]
             summary.add(comparison)
-            if request.strategy == "downside":
+            if request.strategy != "regression":
                 passive = comparison["metrics"]["benchmark"]
                 strategy = comparison["metrics"]["strategy"]
                 joint_wins += int(

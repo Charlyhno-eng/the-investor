@@ -423,8 +423,9 @@ def test_warm_initial_allocation_has_no_prior_holdings_or_profits(
 
 
 @pytest.mark.parametrize("whole", [False, True])
-def test_downside_history_matches_simulation_books(whole):
-    from investor.portfolio.psp5_agreement import WINDOW, books
+@pytest.mark.parametrize("mode", ["psp5_downside", "psp5_recovery"])
+def test_downside_history_matches_simulation_books(whole, mode):
+    from investor.portfolio.psp5_agreement import WINDOW, books, recovery_targets
 
     days = sorted(sample()[2])[:160]
     prices = 80 * np.exp(
@@ -434,7 +435,7 @@ def test_downside_history_matches_simulation_books(whole):
     asset = dict(id="yf-psp5.pa", name="PSP5", category="etf")
     request = ValidationRequest(
         asset_ids=[asset["id"]],
-        mode="psp5_downside",
+        mode=mode,
         whole_shares=whole,
         initial_capital=12345,
         fee_rate=0.003,
@@ -449,7 +450,13 @@ def test_downside_history_matches_simulation_books(whole):
     )
     assert report["start"] == days[WINDOW]
     expected, costs, _ = books(
-        days, prices, WINDOW, request.initial_capital, request.fee_rate, whole
+        days,
+        prices,
+        WINDOW,
+        request.initial_capital,
+        request.fee_rate,
+        whole,
+        target=recovery_targets(prices) if mode == "psp5_recovery" else None,
     )
     for i, key in enumerate(("benchmark", "strategy")):
         np.testing.assert_allclose(

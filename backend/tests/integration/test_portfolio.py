@@ -473,3 +473,13 @@ def test_account_history_uses_raw_closes_and_known_exchange_rates(local):
         "histories": {"a": [["2025-09-26", 120.0]]},
         "unavailable": ["unknown"],
     }
+    with db.connect() as connection:
+        connection.execute(
+            "INSERT INTO dividends(asset_id,date,amount) VALUES ('a','2025-09-26',5)"
+        )
+    payload = local.post(
+        "/api/portfolio/account-history",
+        json={"asset_ids": ["a"], "start": "2025-09-26", "attribution": True},
+    ).json()
+    assert payload["breakdown"]["a"]["factors"] == {"2025-09-26": 0.8}
+    assert payload["breakdown"]["a"]["dividends"] == {"2025-09-26": 4.0}

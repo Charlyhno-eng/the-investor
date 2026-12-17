@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { StrategyLegend } from "./StrategyLegend";
+import { metricRows } from "./strategyMetrics";
+import { SelectionAudit } from "./SelectionAudit";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HistoryChart } from "../../components/HistoryChart";
 import { post } from "../../lib/api";
 import { date, number, percent } from "../../lib/format";
@@ -91,46 +94,6 @@ type Result = Ready | { status: "insufficient"; message: string };
 const metricNumber = (value: number | null) =>
   value == null ? "—" : number(value, 2);
 
-const metricRows = [
-  { key: "total_return", label: "Rendement net" },
-  { key: "cagr", label: "CAGR net" },
-  {
-    key: "max_drawdown",
-    label: "Drawdown maximal",
-    hint: "Baisse moins forte",
-  },
-  { key: "volatility", label: "Volatilité annualisée", lower: true },
-  {
-    key: "annual_turnover",
-    label: "Rotation annuelle hors entrée",
-    lower: true,
-  },
-  { key: "worst_quarter", label: "Pire trimestre complet" },
-  { key: "sharpe", label: "Sharpe · taux de référence 0 %", format: "number" },
-  {
-    key: "cost_eur",
-    label: "Frais payés (€)",
-    lower: true,
-    format: "money",
-  },
-  {
-    key: "positive_quarters",
-    label: "Trimestres complets positifs",
-    format: "quarters",
-  },
-  {
-    key: "winning_quarters",
-    label: "Trimestres complets battant la référence",
-    format: "quarters",
-  },
-  {
-    key: "market_exposure",
-    label: "Exposition au marché",
-    neutral: true,
-    hint: "Part moyenne du capital investi depuis la première exécution",
-  },
-] as const;
-
 export function ValidationMetrics({
   ready,
   displayedSeries = series,
@@ -148,14 +111,15 @@ export function ValidationMetrics({
     <>
       <div className="table-scroll">
         <table
-          className="positions-table performance-metrics validation-metrics"
+          className="positions-table performance-metrics validation-metrics strategy-results"
+          data-columns={displayedSeries.length}
           aria-label={accessibleLabel}
         >
           <thead>
             <tr>
               <th scope="col">Indicateur</th>
               {displayedSeries.map((s) => (
-                <th scope="col" key={s.key}>
+                <th scope="col" key={s.key} data-series={s.key}>
                   {s.key === "benchmark" ? ready.benchmark_name : s.title}
                 </th>
               ))}
@@ -226,7 +190,7 @@ export function ValidationMetrics({
                       const status =
                         state === "unavailable"
                           ? neutral
-                            ? "L’exposition décrit le temps investi, sans classement meilleur ou moins bon"
+                            ? "L’exposition décrit la part moyenne investie, sans classement meilleur ou moins bon"
                             : `Comparaison indisponible avec ${name}`
                           : state === "equal"
                             ? `Équivalent à ${name}`
@@ -590,6 +554,23 @@ function ValidationForm({
     setLoading(false);
     setError("");
   }
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!sp500 || !validFee || !validCapital || !validUniverse) return;
+    const timer = setTimeout(() => form.current?.requestSubmit(), 200);
+    return () => clearTimeout(timer);
+  }, [
+    sp500,
+    validFee,
+    validCapital,
+    validUniverse,
+    holdings,
+    years,
+    fee,
+    capital,
+    wholeShares,
+    dataRevision,
+  ]);
   useEffect(() => {
     if (!job) return;
     const controller = new AbortController();
@@ -658,14 +639,17 @@ function ValidationForm({
           {prominentHeading ? <h1>{title}</h1> : <h2>{title}</h2>}
           <p>
             {sp500
-              ? "Chaque séance, cinq modèles et un filtre de baisses sur 32 séances déterminent la part de PSP5 à détenir. Après l’achat initial, un écart d’au moins 5 points avec la cible déclenche un ordre à la clôture suivante."
+              ? "PSP5 · filtre de baisses sur 32 séances · Rééquilibrage pour un écart d’au moins 5 points."
               : rotation
-                ? "Chaque trimestre, le tiers des actions les mieux classées est équipondéré. Le classement mesure le rendement en euros de douze à un mois avant le signal. Les ordres passent à la clôture commune suivante."
-                : "Trois années glissantes pour calculer les décisions. Rééquilibrage trimestriel pour les allocations optimisées ; seuils vérifiés chaque séance pour le retour à la moyenne."}
+                ? "Tiers supérieur · Momentum 12–1 mois · Révision trimestrielle"
+                : mode === "mean_reversion"
+                  ? "Tendance sur 36 mois · Signal quotidien"
+                  : "Historique de 36 mois · Révision trimestrielle"}
           </p>
         </div>
       </div>
       <form
+        ref={form}
         className="validation-controls"
         onSubmit={(event) => {
           event.preventDefault();
@@ -798,21 +782,25 @@ function ValidationForm({
           />
           Titres entiers uniquement (actions et ETF)
         </label>
-        <button
-          type="submit"
-          className="primary-button"
-          disabled={
-            loading ||
-            !ids.length ||
-            ids.length > 20 ||
-            !validFee ||
-            !validCapital ||
-            !validReversion ||
-            !validUniverse
-          }
-        >
-          {loading ? "Validation en cours…" : "Lancer la validation"}
-        </button>
+        {sp500 ? (
+          loading && <span role="status">Validation en cours…</span>
+        ) : (
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={
+              loading ||
+              !ids.length ||
+              ids.length > 20 ||
+              !validFee ||
+              !validCapital ||
+              !validReversion ||
+              !validUniverse
+            }
+          >
+            {loading ? "Validation en cours…" : "Lancer la validation"}
+          </button>
+        )}
       </form>
       {!validUniverse && (
         <p role="status">
@@ -935,25 +923,13 @@ function ValidationForm({
               la régularité.
             </p>
           )}
-          <div
-            className="performance-series-summary validation-chart-legend"
-            role="group"
-            aria-label="Légende des courbes"
-          >
-            {chartSeries.map((s) => (
-              <div key={s.key}>
-                <span>
-                  <i style={{ background: s.color }} aria-hidden="true" />
-                  {s.key === "benchmark" ? ready.benchmark_name : s.title}
-                </span>
-              </div>
-            ))}
-          </div>
+          <StrategyLegend lines={lines} capital={Number(capital)} />
           <HistoryChart
             lines={lines}
             accessibleLabel={`Validation historique, ${chartSeries.length} courbes nettes de frais en base 100 et en euros`}
           />
           <ValidationMetrics ready={ready} displayedSeries={chartSeries} />
+          <SelectionAudit key={JSON.stringify(job)} ready={ready} />
           <ValidationLedger key={JSON.stringify(job)} ready={ready} />
           <details className="validation-details">
             <summary>Détail des décisions et des trimestres</summary>

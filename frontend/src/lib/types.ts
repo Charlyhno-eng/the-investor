@@ -17,6 +17,11 @@ export type Asset = {
   country_code: string | null;
   country?: string | null;
   sector?: string | null;
+  industry?: string | null;
+  business_summary?: string | null;
+  summary_fr?: string | null;
+  industry_fr?: string | null;
+  summary_date?: string | null;
   is_dividend?: boolean;
   benchmark_years: number | null;
   year_average_yield: number | null;

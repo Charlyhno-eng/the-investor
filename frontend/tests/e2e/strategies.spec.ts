@@ -76,7 +76,7 @@ test("independent strategies persist, switch, remove assets and delete", async (
     page.getByLabel("Ajouter un actif", { exact: true }),
   ).toBeHidden();
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
+    .getByRole("tab", { name: "Validation historique", exact: true })
     .click();
   await page.getByRole("tab", { name: "Positions", exact: true }).click();
   await expect(composer).toHaveAttribute("aria-expanded", "false");
@@ -137,7 +137,7 @@ test("independent strategies persist, switch, remove assets and delete", async (
     }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.locator(".strategy-list button")).toHaveCount(1);
+  await expect(page.locator(".strategy-list button")).toHaveCount(4);
   await expect(
     page.getByRole("button", { name: "Supprimer la stratégie", exact: true }),
   ).toHaveCount(0);
@@ -173,7 +173,7 @@ test("simulated portfolio sends its own universe to validation", async ({
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();
   await page.locator(".positions-table input").first().fill("4");
   await page
-    .getByRole("tab", { name: "Volatilité minimale", exact: true })
+    .getByRole("tab", { name: "Validation historique", exact: true })
     .click();
   await page.getByRole("button", { name: "Lancer la validation" }).click();
   await expect(
@@ -187,7 +187,13 @@ test("simulated portfolio sends its own universe to validation", async ({
     "Corrélations",
     "Frontières d’efficience",
   ]) {
-    await page.getByRole("tab", { name, exact: true }).click();
+    if (["Corrélations", "Frontières d’efficience"].includes(name)) {
+      await page.getByRole("tab", { name: "Analyse", exact: true }).click();
+      await page.getByRole("tab", { name, exact: true }).click();
+    } else
+      await page
+        .locator(".strategy-method select")
+        .selectOption({ label: name });
     await expect(page.locator(".strategy-toolbar")).toHaveCount(0);
     await expect(
       page.getByLabel("Actifs de la stratégie", { exact: true }),
@@ -202,7 +208,7 @@ test("simulated portfolio sends its own universe to validation", async ({
     page.getByLabel("Actifs de la stratégie", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".positions-table input").first()).toHaveValue("4");
-  for (const name of ["Positions", "Corrélations", "Frontières d’efficience"]) {
+  for (const name of ["Positions", "Analyse", "Validation historique"]) {
     await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
   }
 });
@@ -276,6 +282,7 @@ test("locked quantities persist and are sent to every simulation", async ({
       request.url().endsWith("/portfolio/volatility") &&
       request.method() === "POST",
   );
+  await page.getByRole("tab", { name: "Analyse", exact: true }).click();
   await page
     .getByRole("tab", { name: "Frontières d’efficience", exact: true })
     .click();
@@ -326,7 +333,7 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
       .getByRole("button", { name: /S&P 500 · Régression/ }),
   ).toHaveCount(0);
   await expect(page.locator(".strategy-list .strategy-built-in")).toHaveCount(
-    1,
+    4,
   );
   await expect(
     page.locator(".strategy-list").getByRole("button", { name: /Coca-Cola/ }),
@@ -375,7 +382,10 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
   ).toHaveCount(0);
   await page.reload();
   await expect(builtIn).toBeVisible();
-  await expect(page.locator(".strategy-list button")).toHaveCount(2);
+  await expect(page.locator(".strategy-list button")).toHaveCount(5);
+  await expect(
+    page.locator('button[aria-label="Stratégie"] .rail-count'),
+  ).toHaveText("5");
   await page
     .locator(".strategy-list")
     .getByRole("button", { name: /Stratégie 1/ })
@@ -383,4 +393,175 @@ test("built-in S&P strategy stays distinct and personal strategy tabs have uniqu
   await expect(
     page.getByRole("button", { name: "Supprimer la stratégie", exact: true }),
   ).toBeVisible();
+});
+
+test("lari basket shows seven targets, signals and the S&P 500 comparison", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/portfolio/lari", (route) => {
+    const { seed, period, fee } = route.request().postDataJSON();
+    expect(period).toBe("5");
+    expect(fee).toBe(0.005);
+    const weights = [0.3125, 0.0625, 0.125, 0.125, 0.125, 0.125, 0.125];
+    return route.fulfill({
+      json: {
+        completed_quarters: 0,
+        source_end: "2026-12-17",
+        days: ["2026-12-15", "2026-12-16", "2026-12-17"],
+        equity: [100, 99, seed ? 111.11 : 102],
+        reference: [100, 99, 101],
+        strategy: { total: seed ? 11111 : 10200, total_return: 0.02 },
+        benchmark: { total: 10100, total_return: 0.01 },
+        symbols: [
+          "GEL",
+          "AI.PA",
+          "SU.PA",
+          "ASML.AS",
+          "SAF.PA",
+          "HO.PA",
+          "TTE.PA",
+        ],
+        cash: 0,
+        weights,
+        scores: [1.2, 0, 0, 0, 0, 0],
+        next_weights: weights,
+        reviews: [
+          {
+            signal: "2026-12-15",
+            execution: "2026-12-16",
+            weights,
+            fee: 12,
+            triggers: ["AI.PA +2.13 σ"],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/markets/strategy");
+  await page.getByRole("button", { name: /Lari géorgien/ }).click();
+  await expect(page.locator(".strategy-results tbody tr")).toHaveCount(11);
+  await expect(page.getByText("Euros sans intérêts")).toHaveCount(0);
+  const summary = page.locator(".lari-summary");
+  expect(
+    await summary.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBeLessThan(1.1);
+  await expect(page.locator(".strategy-list")).not.toContainText(
+    "Quatre saisons",
+  );
+  await expect(page.locator(".strategy-list")).not.toContainText(
+    "Parité de risque · Multi-actifs",
+  );
+  await expect(page.locator(".strategy-results")).toContainText(
+    "S&P 500 · EUR",
+  );
+  await expect(page.locator(".season-row")).toHaveCount(9);
+  await expect(
+    page.locator(".season-row").filter({ hasText: "GEL" }),
+  ).toContainText("31,25 %");
+  await expect(
+    page.locator(".season-row").filter({ hasText: "Air Liquide" }),
+  ).toContainText("6,25 %");
+  await page.locator(".lari summary").click();
+  await expect(page.locator(".lari details")).toContainText("AI.PA +2,13 σ");
+  await page.getByRole("tab", { name: "Simulation aléatoire" }).click();
+  await expect(page.getByLabel("Mode de génération")).toHaveValue("batch");
+  await page.getByLabel("Mode de génération").selectOption("single");
+  await expect(
+    page.getByRole("button", { name: "Générer un nouveau parcours" }),
+  ).toBeVisible();
+});
+
+test("CAC 40 compares the ten annual selections with the French index", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/portfolio/cac40", (route) => {
+    expect(route.request().postDataJSON().whole_shares).toBe(false);
+    const symbols = "GLE MT HO EN ORA ENGI FGR SAF BNP LR".split(" ");
+    const weights = symbols.map(() => 1 / 10);
+    return route.fulfill({
+      json: {
+        completed_quarters: 4,
+        source_end: "2026-12-16",
+        days: ["2025-12-31", "2026-01-02", "2026-12-16"],
+        strategy: { total: 10500 },
+        benchmark: { total: 10200 },
+        equity: [100, 99, 105],
+        reference: [100, 101, 102],
+        cash: 0,
+        symbols,
+        weights,
+        reviews: [
+          {
+            signal: "2025-12-31",
+            execution: "2026-01-02",
+            fee: 50,
+            weights,
+            triggers: symbols.map((s) => s + " +5.0%"),
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/markets/strategy");
+  await page.getByRole("button", { name: /Top 10 annuel/ }).click();
+  await expect(page.locator(".strategy-results tbody tr")).toHaveCount(11);
+  await expect(page.locator(".strategy-results")).toContainText("CAC 40");
+  await expect(page.locator(".season-allocation")).toContainText(
+    "Société Générale",
+  );
+  await page.getByText(/Classements annuels/).click();
+  await expect(page.locator(".cac-ranking li")).toHaveCount(10);
+  await page.getByRole("tab", { name: "Simulation aléatoire" }).click();
+  await expect(page.getByLabel("Nombre de parcours")).toBeVisible();
+});
+
+test("US annual rotation shows twenty positions and the index", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/portfolio/sp500-rotation", (route) => {
+    expect(route.request().postDataJSON().whole_shares).toBe(false);
+    const symbols = Array.from({ length: 20 }, (_, i) => "US" + i);
+    const weights = symbols.map(() => 1 / 20);
+    return route.fulfill({
+      json: {
+        completed_quarters: 4,
+        source_end: "2026-12-16",
+        days: ["2025-12-31", "2026-01-02", "2026-12-16"],
+        strategy: { total: 10500 },
+        benchmark: { total: 10200 },
+        equity: [100, 99, 105],
+        reference: [100, 101, 102],
+        cash: 0,
+        symbols,
+        weights,
+        reviews: [
+          {
+            signal: "2025-12-31",
+            execution: "2026-01-02",
+            fee: 50,
+            weights,
+            triggers: symbols.map((s) => s + " +5.0%"),
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/markets/strategy");
+  await page.getByRole("button", { name: /Top 20 annuel/ }).click();
+  await expect(page.locator(".strategy-results tbody tr")).toHaveCount(11);
+  await expect(page.locator(".strategy-results")).toContainText(
+    "S&P 500 · EUR",
+  );
+  await expect(page.locator(".season-allocation")).toContainText("US19");
+  await page.getByText(/Classements annuels/).click();
+  await expect(page.locator(".cac-ranking li")).toHaveCount(20);
+  await page.getByRole("tab", { name: "Simulation aléatoire" }).click();
+  await expect(page.getByLabel("Nombre de parcours")).toBeVisible();
 });
